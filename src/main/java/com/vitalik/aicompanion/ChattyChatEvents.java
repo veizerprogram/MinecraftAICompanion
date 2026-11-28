@@ -30,6 +30,10 @@ public class ChattyChatEvents {
             captureExplicitMemory(companion, original);
 
             ChattyIntentParser.Intent intent = ChattyIntentParser.classify(original);
+            if ((intent == ChattyIntentParser.Intent.STATUS || intent == ChattyIntentParser.Intent.GREETING)
+                    && !ChattyIntentParser.addressesChatty(original)) {
+                intent = ChattyIntentParser.Intent.UNKNOWN;
+            }
             String reply = executeLocalIntent(companion, intent);
             if (reply != null) {
                 companion.rememberAssistantMessage(reply);
