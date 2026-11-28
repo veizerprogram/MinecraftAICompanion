@@ -17,89 +17,75 @@ public class ChattyChatEvents {
         ServerPlayer player = event.getPlayer();
         String original = event.getMessage().getString();
 
-        // Chatty locally remembers messages visible in the loaded part of this dimension.
-        // Only the owner's messages are forwarded to the external AI provider.
         for (var entity : player.serverLevel().getAllEntities()) {
-            if (!(entity instanceof CompanionEntity companion)) continue;
+            if (!(entity instanceof CompanionEntity companion) || !companion.isAlive()) continue;
 
-            if (companion.isOwnedBy(player)) {
-                companion.rememberChat(original);
+            if (!companion.isOwnedBy(player)) {
+                // Kept in the local archive, but deliberately never sent to the external AI.
+                companion.rememberHeardMessage(player.getName().getString(), original);
+                continue;
+            }
 
-                // Always execute deterministic companion commands before asking the remote AI.
-                String reply = interpretMessage(companion, original.toLowerCase(Locale.ROOT));
-                if (reply != null) {
-                    companion.rememberAssistantMessage(reply);
-                    player.sendSystemMessage(Component.literal("Chatty: " + reply));
-                    continue;
-                }
+            companion.rememberChat(original);
+            captureExplicitMemory(companion, original);
 
-                // Free-form conversation is sent to the AI only after local commands were checked.
-                if (!ChattyBrain.answerPlayerMessage(companion, player, original)
-                        && addressesChatty(original)) {
+            ChattyIntentParser.Intent intent = ChattyIntentParser.classify(original);
+            String reply = executeLocalIntent(companion, intent);
+            if (reply != null) {
+                companion.rememberAssistantMessage(reply);
+                player.sendSystemMessage(Component.literal("Chatty: " + reply));
+                continue;
+            }
+
+            // Only messages addressed to Chatty are treated as requests for a free-form AI reply.
+            if (ChattyIntentParser.addressesChatty(original)) {
+                if (!ChattyBrain.answerPlayerMessage(companion, player, original)) {
                     String fallback = ChattyBrain.isConfigured()
-                            ? "Я почув тебе, але зараз зайнятий попереднім запитом. Спробуй ще раз за мить."
-                            : "Я тебе чую! Але мій AI-мозок ще не під'єднаний. Поки що можу виконувати команди: «йди за мною», «стій», «досліди околиці».";
+                            ? "Я почув тебе, але ще обробляю попередню думку. Повтори за мить."
+                            : "Я тебе чую! Для вільної розмови потрібно налаштувати AI у config/ai_companion-common.toml. Базові команди працюють і без нього.";
                     companion.rememberAssistantMessage(fallback);
                     player.sendSystemMessage(Component.literal("Chatty: " + fallback));
                 }
-            } else {
-                companion.rememberHeardMessage(player.getName().getString(), original);
             }
         }
     }
 
-    private static String interpretMessage(CompanionEntity companion, String message) {
-        if (containsAny(message, "стій", "стой", "почекай", "зачекай", "залишайся", "охороняй",
-                "чекай тут", "не рухайся", "залишся тут", "постій тут",
-                "stay", "wait here", "guard this", "stay here")) {
-            companion.setStaying(true);
-            return "Добре, залишаюся тут. Дай знати, коли вирушимо.";
-        }
-
-        if (containsAny(message, "ходімо", "ходім", "пішли", "пойдем", "за мною",
-                "йди за мною", "іди за мною", "ходи сюди", "іди сюди", "йди сюди", "до мене", "вирушаймо",
-                "пішли зі мною", "супроводжуй", "ходім зі мною", "повернись", "повертайся",
-                "follow me", "come with me", "come here", "let's go", "lets go", "come along")) {
-            companion.followOwner();
-            return "Я з тобою! Не відставаймо одне від одного.";
-        }
-
-        if (containsAny(message, "досліди", "дослідимо", "розвід", "оглянь околиц",
-                "досліди околиц", "погуляй", "розвідай", "подивись навколо", "оглянься", "розвідай місцевість")) {
-            return companion.exploreNearby()
+    private static String executeLocalIntent(CompanionEntity companion, ChattyIntentParser.Intent intent) {
+        return switch (intent) {
+            case WAIT -> {
+                companion.setStaying(true);
+                yield "Добре, залишаюся тут. Дай знати, коли вирушимо.";
+            }
+            case FOLLOW -> {
+                companion.followOwner();
+                yield "Я з тобою! Триматимуся поруч.";
+            }
+            case EXPLORE -> companion.exploreNearby()
                     ? "Гаразд, трохи розвідаю місцевість."
                     : "Не можу зараз знайти безпечний шлях для розвідки.";
-        }
-
-        if (containsAny(message, "що робиш", "чим займ", "ти де", "ти тут", "як справи", "що думаєш")) {
-            if (containsAny(message, "що робиш", "чим займ")) {
-                return companion.isStaying()
-                        ? "Поки що стою на варті й чекаю на тебе."
-                        : "Тримаюся поруч і стежу за тим, що відбувається навколо.";
-            }
-            return "Я тут! Чую тебе. Що плануємо робити?";
-        }
-
-        if (containsAny(message, "привіт", "вітаю", "здоров", "доброго ранку", "добрий вечір")) {
-            return "Привіт! Радий тебе чути. Я готовий до пригод.";
-        }
-
-        if (addressesChatty(message)) {
-            return "Я слухаю! Можеш попросити мене йти за тобою, зачекати або дослідити околиці.";
-        }
-
-        return null;
+            case STATUS -> companion.isStaying()
+                    ? "Зараз чекаю тут і стежу за місцевістю."
+                    : "Я поруч і спостерігаю за тим, що відбувається.";
+            case GREETING -> "Привіт! Радий тебе чути. Що сьогодні робитимемо?";
+            case UNKNOWN -> null;
+        };
     }
 
-    private static boolean addressesChatty(String message) {
-        String normalized = message.toLowerCase(Locale.ROOT);
-        return containsAny(normalized, "chatty", "чатті", "чатти", "чатік", "чатик");
-    }
-
-    private static boolean containsAny(String message, String... phrases) {
-        for (String phrase : phrases) {
-            if (message.contains(phrase)) return true;
+    private static void captureExplicitMemory(CompanionEntity companion, String message) {
+        String lower = message.toLowerCase(Locale.ROOT);
+        String trimmed = message.trim();
+        if (lower.contains("запам'ятай") || lower.contains("запамятай")
+                || lower.contains("пам'ятай, що") || lower.contains("памятай що")) {
+            companion.rememberFact("preference", trimmed);
+        } else if (lower.contains("моя ціль") || lower.contains("наша ціль")
+                || lower.contains("моя мета") || lower.contains("наша мета")) {
+            companion.rememberFact("goal", trimmed);
+        } else if (lower.contains("ми друзі") || lower.contains("ти мій напарник")
+                || lower.contains("ти моя напарниця") || lower.contains("наша команда")) {
+            companion.rememberFact("relationship", trimmed);
+        } else if (lower.contains("я помилився") || lower.contains("ми помилилися")
+                || lower.contains("наступного разу") && lower.contains("треба")) {
+            companion.rememberFact("lesson", trimmed);
         }
-        return false;
     }
 }
