@@ -77,7 +77,10 @@ public final class ChattyBrain {
                 + "Ти можеш сам пропонувати плани, але не стверджуй, що вже виконав дію, якщо це не так. "
                 + "Відповідай СТРОГО одним JSON-об'єктом без Markdown: "
                 + "{\"reply\":\"текст для чату або порожньо\","
-                + "\"action\":\"FOLLOW|WAIT|EXPLORE|NONE\"}. "
+                + "\"action\":\"FOLLOW|RETREAT|WAIT|GUARD|EXPLORE|NONE\","
+                + "\"memories\":[{\"type\":\"goal|relationship|lesson|preference|event\",\"text\":\"важливий факт\"}]}. "
+                + "Зберігай у memories лише справді корисні довготривалі факти: цілі, домовленості, стосунки в межах гри, уподобання та висновки з помилок. "
+                + "Не дублюй звичайну балаканину й не вигадуй фактів. Якщо нічого зберігати — поверни порожній масив. "
                 + "FOLLOW означає йти за власником; RETREAT — негайно повернутися до власника; "
                 + "WAIT — залишитися на місці; GUARD — залишитися поруч і захищатися від монстрів; "
                 + "EXPLORE — дослідити найближчу безпечну ділянку; NONE — не змінювати поведінку. "
@@ -126,6 +129,9 @@ public final class ChattyBrain {
                                 || !current.isAlive() || !current.isOwnedBy(currentOwner)) return;
 
                         applyAction(current, decision.action);
+                        for (MemoryFact fact : decision.memories) {
+                            current.rememberFact(fact.type, fact.text);
+                        }
                         if (!decision.reply.isBlank()) {
                             String reply = limit(decision.reply, 240);
                             current.rememberAssistantMessage(reply);
@@ -169,14 +175,28 @@ public final class ChattyBrain {
 
             String cleaned = content.replaceAll("(?s)^\\s*\u0060{3}(?:json)?\\s*", "")
                     .replaceAll("(?s)\\s*\u0060{3}\\s*$", "").trim();
-            if (!cleaned.startsWith("{")) return new Decision(limit(cleaned, 240), "NONE");
+            if (!cleaned.startsWith("{")) return new Decision(limit(cleaned, 240), "NONE", java.util.List.of());
             JsonObject result = JsonParser.parseString(cleaned).getAsJsonObject();
             String reply = result.has("reply") && !result.get("reply").isJsonNull()
                     ? result.get("reply").getAsString() : "";
             String action = result.has("action") && !result.get("action").isJsonNull()
                     ? result.get("action").getAsString().toUpperCase(Locale.ROOT) : "NONE";
             if (!Set.of("FOLLOW", "RETREAT", "WAIT", "GUARD", "EXPLORE", "NONE").contains(action)) action = "NONE";
-            return new Decision(reply, action);
+
+            java.util.List<MemoryFact> memories = new java.util.ArrayList<>();
+            if (result.has("memories") && result.get("memories").isJsonArray()) {
+                JsonArray array = result.getAsJsonArray("memories");
+                for (int i = 0; i < Math.min(array.size(), 8); i++) {
+                    if (!array.get(i).isJsonObject()) continue;
+                    JsonObject item = array.get(i).getAsJsonObject();
+                    if (!item.has("type") || !item.has("text")) continue;
+                    String type = item.get("type").getAsString().toLowerCase(Locale.ROOT);
+                    String text = item.get("text").getAsString().trim();
+                    if (Set.of("goal", "relationship", "lesson", "preference", "event").contains(type)
+                            && !text.isBlank()) memories.add(new MemoryFact(type, limit(text, 1200)));
+                }
+            }
+            return new Decision(reply, action, memories);
         } catch (Exception ignored) {
             return null;
         }
@@ -252,5 +272,6 @@ public final class ChattyBrain {
         return value.length() <= max ? value : value.substring(0, max);
     }
 
-    private record Decision(String reply, String action) {}
+    private record MemoryFact(String type, String text) {}
+    private record Decision(String reply, String action, java.util.List<MemoryFact> memories) {}
 }
