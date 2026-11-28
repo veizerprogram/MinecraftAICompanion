@@ -2,7 +2,7 @@ package com.vitalik.aicompanion;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.resources.LevelResource;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 
