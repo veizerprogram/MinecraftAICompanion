@@ -50,6 +50,9 @@ public class ChattyChatEvents {
                     companion.rememberAssistantMessage(fallback);
                     player.sendSystemMessage(Component.literal("Chatty: " + fallback));
                 }
+            } else {
+                // Chatty silently analyzes the owner's ordinary chat without interrupting the conversation.
+                ChattyBrain.observePlayerMessage(companion, player, original);
             }
         }
     }
