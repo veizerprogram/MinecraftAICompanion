@@ -20,8 +20,10 @@ public final class ChattyIntentParser {
         if (hasAny(words, "йди", "іди", "ходім", "пішли", "пойдем", "супровод", "поверт", "follow", "come", "return", "назад", "сюди", "підход", "підійди")) {
             return isNegated(words, Set.of("йди", "іди", "ходім", "пішли", "пойдем", "супровод", "поверт", "follow", "come", "return", "назад", "сюди", "підход", "підійди")) ? Intent.UNKNOWN : Intent.FOLLOW;
         }
-        if (hasAny(words, "дослід", "розвід", "оглян", "погуля", "explor", "scout", "look")) return Intent.EXPLORE;
-        if (hasAny(words, "робиш", "займа", "справи", "думаєш", "де", "тут", "status")) return Intent.STATUS;
+        if (hasAny(words, "дослід", "розвід", "оглян", "погуля", "explor", "scout", "lookaround")) return Intent.EXPLORE;
+        if (hasAny(words, "робиш", "займа", "справи", "думаєш", "status")
+                || hasPhrase(words, "ти", "де") || hasPhrase(words, "ти", "тут")
+                || hasPhrase(words, "where", "are", "you") || hasPhrase(words, "what", "are", "you", "doing")) return Intent.STATUS;
         if (hasAny(words, "привіт", "вітаю", "здоров", "доброго", "hello", "hi", "hey")) return Intent.GREETING;
         return Intent.UNKNOWN;
     }
@@ -33,6 +35,18 @@ public final class ChattyIntentParser {
 
     private static boolean hasAny(String[] words, String... prefixes) {
         for (String word : words) for (String prefix : prefixes) if (word.startsWith(prefix)) return true;
+        return false;
+    }
+
+    private static boolean hasPhrase(String[] words, String... phrase) {
+        if (phrase.length > words.length) return false;
+        for (int i = 0; i <= words.length - phrase.length; i++) {
+            boolean match = true;
+            for (int j = 0; j < phrase.length; j++) {
+                if (!words[i + j].equals(phrase[j])) { match = false; break; }
+            }
+            if (match) return true;
+        }
         return false;
     }
 
