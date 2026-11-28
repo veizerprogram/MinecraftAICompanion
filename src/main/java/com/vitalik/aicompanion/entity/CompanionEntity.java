@@ -2,6 +2,7 @@ package com.vitalik.aicompanion.entity;
 
 import com.vitalik.aicompanion.ChattyAIConfig;
 import com.vitalik.aicompanion.ChattyBrain;
+import com.vitalik.aicompanion.ChattyMemoryStore;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -31,6 +32,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.EnumSet;
+import java.util.Iterator;
 import java.util.UUID;
 
 public class CompanionEntity extends PathfinderMob {
@@ -42,6 +44,7 @@ public class CompanionEntity extends PathfinderMob {
     private int lastAutonomyCheckTick = 0;
     private boolean exploring = false;
     private Vec3 lastObservedOwnerPosition;
+    private boolean memoryLoaded = false;
 
     public CompanionEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -101,6 +104,9 @@ public class CompanionEntity extends PathfinderMob {
 
         if (ownerUUID == null) {
             ownerUUID = player.getUUID();
+            ensureMemoryLoaded();
+            rememberFact("relationship", "Власник Chatty: " + player.getName().getString());
+            rememberEvent("Ми познайомилися та стали напарниками.");
             player.sendSystemMessage(Component.literal("Chatty: Привіт! Відтепер ми команда."));
         } else if (isOwnedBy(player)) {
             player.sendSystemMessage(Component.literal(staying
@@ -122,28 +128,94 @@ public class CompanionEntity extends PathfinderMob {
 
     public void rememberChat(String message) {
         if (message == null || message.isBlank()) return;
-        lastObservedChat = message.length() > 240 ? message.substring(0, 240) : message;
+        ensureMemoryLoaded();
+        lastObservedChat = message.length() > 1000 ? message.substring(0, 1000) : message;
         addMemory("Ти: " + lastObservedChat);
+        ChattyMemoryStore.append(this, "owner_chat", lastObservedChat);
     }
 
     public void rememberHeardMessage(String speaker, String message) {
         if (speaker == null || message == null || message.isBlank()) return;
-        String safeMessage = message.length() > 200 ? message.substring(0, 200) : message;
-        heardMessages.addLast(speaker + ": " + safeMessage);
-        while (heardMessages.size() > 12) heardMessages.removeFirst();
+        ensureMemoryLoaded();
+        String safeMessage = message.length() > 500 ? message.substring(0, 500) : message;
+        String entry = speaker + ": " + safeMessage;
+        heardMessages.addLast(entry);
+        trim(heardMessages, 128);
+        ChattyMemoryStore.append(this, "overheard", entry);
     }
 
     public void rememberAssistantMessage(String message) {
-        addMemory("Chatty: " + message);
+        if (message == null || message.isBlank()) return;
+        ensureMemoryLoaded();
+        String safe = message.length() > 1000 ? message.substring(0, 1000) : message;
+        addMemory("Chatty: " + safe);
+        ChattyMemoryStore.append(this, "assistant", safe);
+    }
+
+    public void rememberFact(String type, String text) {
+        if (text == null || text.isBlank()) return;
+        String safeType = switch (type == null ? "" : type.toLowerCase(java.util.Locale.ROOT)) {
+            case "goal", "relationship", "lesson", "preference", "event" -> type.toLowerCase(java.util.Locale.ROOT);
+            default -> "event";
+        };
+        ensureMemoryLoaded();
+        String safe = text.length() > 1200 ? text.substring(0, 1200) : text;
+        addMemory("[" + safeType + "] " + safe);
+        ChattyMemoryStore.append(this, safeType, safe);
+    }
+
+    public void rememberEvent(String text) {
+        rememberFact("event", text);
+    }
+
+    private void ensureMemoryLoaded() {
+        if (memoryLoaded || this.level().isClientSide) return;
+        memoryLoaded = true;
+        java.util.List<ChattyMemoryStore.MemoryRecord> archived = ChattyMemoryStore.load(this);
+        if (archived.isEmpty()) return;
+
+        conversationMemory.clear();
+        heardMessages.clear();
+        for (ChattyMemoryStore.MemoryRecord record : archived) {
+            switch (record.type()) {
+                case "owner_chat" -> addMemory("Ти: " + record.text());
+                case "assistant" -> addMemory("Chatty: " + record.text());
+                case "overheard" -> {
+                    heardMessages.addLast(record.text());
+                    trim(heardMessages, 128);
+                }
+                case "goal", "relationship", "lesson", "preference", "event" ->
+                        addMemory("[" + record.type() + "] " + record.text());
+                default -> addMemory(record.text());
+            }
+        }
     }
 
     private void addMemory(String entry) {
-        conversationMemory.addLast(entry.length() > 260 ? entry.substring(0, 260) : entry);
-        while (conversationMemory.size() > 12) conversationMemory.removeFirst();
+        conversationMemory.addLast(entry.length() > 1400 ? entry.substring(0, 1400) : entry);
+        trim(conversationMemory, ChattyMemoryStore.MAX_RAM_RECORDS);
+    }
+
+    private static void trim(Deque<String> entries, int max) {
+        while (entries.size() > max) entries.removeFirst();
     }
 
     public String getConversationContext() {
-        return String.join("\n", conversationMemory);
+        ensureMemoryLoaded();
+        StringBuilder result = new StringBuilder();
+        Iterator<String> iterator = conversationMemory.descendingIterator();
+        while (iterator.hasNext()) {
+            String entry = iterator.next();
+            if (result.length() + entry.length() + 1 > 16000) break;
+            if (result.length() > 0) result.insert(0, "\\n");
+            result.insert(0, entry);
+        }
+        return result.toString();
+    }
+
+    public String getHeardMessagesContext() {
+        ensureMemoryLoaded();
+        return String.join("\\n", heardMessages);
     }
 
     public String observeOwnerMovement(Player owner) {
@@ -249,6 +321,7 @@ public class CompanionEntity extends PathfinderMob {
         for (int i = Math.max(0, heard.size() - 12); i < heard.size(); i++) {
             heardMessages.addLast(heard.getString(i));
         }
+        memoryLoaded = false;
     }
 
     private static class FollowOwnerGoal extends Goal {
