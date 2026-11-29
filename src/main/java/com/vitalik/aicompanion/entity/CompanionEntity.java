@@ -244,22 +244,24 @@ public class CompanionEntity extends AgeableMob {
             case 0 -> { followTarget = player.getUUID(); currentOrder = "Йде за гравцем"; getNavigation().moveTo(player, 1.05D); }
             case 1 -> { followTarget = null; currentOrder = "Чекає тут"; getNavigation().stop(); }
             case 2 -> { followTarget = null; profession = "Лісоруб"; currentOrder = "Добуває деревину"; workTarget = null; getNavigation().stop(); }
-            case 3 -> { followTarget = null; profession = "Фермер"; currentOrder = "Працює на фермі"; workTarget = null; getNavigation().stop(); }
-            case 4 -> { followTarget = null; profession = "Будівельник"; currentOrder = "Будує хатину"; buildStep = 0; getNavigation().stop(); }
-            case 5 -> { followTarget = null; currentOrder = "Самостійне життя"; getNavigation().stop(); }
-            case 6 -> {
+            case 3 -> { followTarget = null; profession = "Шахтар"; currentOrder = "Добуває камінь"; workTarget = null; getNavigation().stop(); }
+            case 4 -> { followTarget = null; profession = "Фермер"; currentOrder = "Працює на фермі"; workTarget = null; getNavigation().stop(); }
+            case 5 -> { followTarget = null; profession = "Будівельник"; currentOrder = "Будує хатину"; buildStep = 0; getNavigation().stop(); }
+            case 6 -> { followTarget = null; currentOrder = "Самостійне життя"; getNavigation().stop(); }
+            case 7 -> {
                 player.sendSystemMessage(Component.literal("§6Жителі поруч:"));
                 List<CompanionEntity> residents = level().getEntitiesOfClass(CompanionEntity.class,
                     new AABB(player.blockPosition()).inflate(128), CompanionEntity::isAlive);
                 for (CompanionEntity resident : residents) player.sendSystemMessage(Component.literal("• " + resident.getResidentSummary()));
             }
-            case 7 -> player.sendSystemMessage(Component.literal("§6" + getResidentSummary() + "\nРюкзак: " + getBackpackSummary()));
+            case 8 -> player.sendSystemMessage(Component.literal("§6" + getResidentSummary() + "\nРюкзак: " + getBackpackSummary()));
         }
-        if (order >= 0 && order <= 5) player.sendSystemMessage(Component.literal("§a" + residentName + ": §f" + currentOrder));
+        if (order >= 0 && order <= 6) player.sendSystemMessage(Component.literal("§a" + residentName + ": §f" + currentOrder));
     }
 
     private void processWorkOrder() {
         if (workTarget == null || (currentOrder.equals("Добуває деревину") && !level().getBlockState(workTarget).is(BlockTags.LOGS))
+                || (currentOrder.equals("Добуває камінь") && !level().getBlockState(workTarget).is(Blocks.COBBLESTONE))
                 || (currentOrder.equals("Працює на фермі") && !(level().getBlockState(workTarget).getBlock() instanceof CropBlock))) {
             workTarget = findWorkTarget();
             if (workTarget == null) { getNavigation().stop(); return; }
@@ -285,6 +287,7 @@ public class CompanionEntity extends AgeableMob {
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-14,-5,-14), origin.offset(14,5,14))) {
             BlockState state = level().getBlockState(pos);
             boolean wanted = currentOrder.equals("Добуває деревину") ? state.is(BlockTags.LOGS)
+                : currentOrder.equals("Добуває камінь") ? state.is(Blocks.COBBLESTONE)
                 : state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state);
             if (!wanted || state.hasBlockEntity()) continue;
             double distance = pos.distToCenterSqr(position());
