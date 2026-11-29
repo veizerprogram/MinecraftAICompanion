@@ -270,7 +270,8 @@ public class CompanionEntity extends PathfinderMob {
 
     public String getBackpackSummary() {
         StringBuilder out = new StringBuilder();
-        for (ItemStack stack : backpack.getItems()) {
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
             if (!stack.isEmpty()) {
                 if (out.length() > 0) out.append(", ");
                 out.append(stack.getCount()).append("x ").append(stack.getHoverName().getString());
@@ -406,8 +407,8 @@ public class CompanionEntity extends PathfinderMob {
 
     private boolean hasCorrectTool(BlockState state) {
         if (getMainHandItem().isCorrectToolForDrops(state)) return true;
-        for (ItemStack stack : backpack.getItems()) {
-            if (stack.isCorrectToolForDrops(state)) return true;
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            if (backpack.getItem(i).isCorrectToolForDrops(state)) return true;
         }
         return false;
     }
@@ -566,7 +567,17 @@ public class CompanionEntity extends PathfinderMob {
         ListTag heard = new ListTag();
         for (String entry : heardMessages) heard.add(StringTag.valueOf(entry));
         tag.put("HeardChatHistory", heard);
-        net.minecraft.world.ContainerHelper.saveAllItems(tag, backpack.getItems());
+        ListTag backpackTag = new ListTag();
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
+            if (!stack.isEmpty()) {
+                CompoundTag itemTag = new CompoundTag();
+                itemTag.putByte("Slot", (byte) i);
+                stack.save(itemTag);
+                backpackTag.add(itemTag);
+            }
+        }
+        tag.put("ChattyBackpack", backpackTag);
     }
 
     @Override
@@ -587,7 +598,15 @@ public class CompanionEntity extends PathfinderMob {
         for (int i = Math.max(0, heard.size() - 12); i < heard.size(); i++) {
             heardMessages.addLast(heard.getString(i));
         }
-        net.minecraft.world.ContainerHelper.loadAllItems(tag, backpack.getItems());
+        for (int i = 0; i < backpack.getContainerSize(); i++) backpack.setItem(i, ItemStack.EMPTY);
+        ListTag backpackTag = tag.getList("ChattyBackpack", 10);
+        for (int i = 0; i < backpackTag.size(); i++) {
+            CompoundTag itemTag = backpackTag.getCompound(i);
+            int slot = itemTag.getByte("Slot") & 255;
+            if (slot >= 0 && slot < backpack.getContainerSize()) {
+                backpack.setItem(slot, ItemStack.of(itemTag));
+            }
+        }
         backpack.setChanged();
         memoryLoaded = false;
     }
