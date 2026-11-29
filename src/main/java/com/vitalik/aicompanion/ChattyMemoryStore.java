@@ -7,12 +7,15 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 
 import java.io.IOException;
+import java.io.BufferedReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,16 +40,24 @@ public final class ChattyMemoryStore {
     }
 
     public static List<MemoryRecord> load(Entity entity) {
+        Deque<String> recentLines = new ArrayDeque<>();
         List<MemoryRecord> records = new ArrayList<>();
         try {
             Path file = archivePath(entity);
             if (!Files.exists(file)) return records;
 
-            List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-            int start = Math.max(0, lines.size() - MAX_RAM_RECORDS);
-            for (int i = start; i < lines.size(); i++) {
+            // Keep only the latest 512 raw lines in memory; never read a lifetime archive all at once.
+            try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (recentLines.size() == MAX_RAM_RECORDS) recentLines.removeFirst();
+                    recentLines.addLast(line);
+                }
+            }
+
+            for (String line : recentLines) {
                 try {
-                    JsonObject json = JsonParser.parseString(lines.get(i)).getAsJsonObject();
+                    JsonObject json = JsonParser.parseString(line).getAsJsonObject();
                     String type = json.has("type") ? json.get("type").getAsString() : "event";
                     String text = json.has("text") ? json.get("text").getAsString() : "";
                     if (!text.isBlank()) records.add(new MemoryRecord(type, text));
