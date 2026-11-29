@@ -4,10 +4,10 @@ license="MIT"
 
 [[mods]]
 modId="ai_companion"
-version="0.1.0"
+version="0.2.0"
 displayName="AI Companion"
 authors="Vitalik"
-description='''A first-step Minecraft companion with health, follow mode and monster defense.'''
+description='''An AI Minecraft companion with memory, inventory, resource gathering and building actions.'''
 
 [[dependencies.ai_companion]]
 modId="forge"
