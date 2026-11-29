@@ -386,9 +386,10 @@ public class CompanionEntity extends AgeableMob {
 
     private boolean isValidWorkTarget(BlockPos pos) {
         BlockState state = level().getBlockState(pos);
+        if (currentOrder.equals("Працює на фермі")) {
+            return state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state);
+        }
         return isWantedResource(state);
-        return currentOrder.equals("Працює на фермі")
-            && state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state);
     }
 
     private boolean isMineableStone(BlockState state) {
