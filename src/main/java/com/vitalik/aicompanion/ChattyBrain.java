@@ -114,8 +114,17 @@ public final class ChattyBrain {
 
         HttpRequest request;
         try {
+            URI apiUri = URI.create(ChattyAIConfig.API_URL.get().trim());
+            String scheme = apiUri.getScheme() == null ? "" : apiUri.getScheme().toLowerCase(Locale.ROOT);
+            String host = apiUri.getHost() == null ? "" : apiUri.getHost().toLowerCase(Locale.ROOT);
+            boolean secureEndpoint = scheme.equals("https");
+            boolean localDevelopmentEndpoint = scheme.equals("http")
+                    && (host.equals("localhost") || host.equals("127.0.0.1") || host.equals("::1"));
+            if ((!secureEndpoint && !localDevelopmentEndpoint) || apiUri.getUserInfo() != null || host.isBlank()) {
+                throw new IllegalArgumentException("Chatty API URL must use HTTPS (or loopback HTTP for local development).");
+            }
             request = HttpRequest.newBuilder()
-                    .uri(URI.create(ChattyAIConfig.API_URL.get().trim()))
+                    .uri(apiUri)
                     .timeout(Duration.ofSeconds(25))
                     .header("Content-Type", "application/json")
                     .header("Authorization", "Bearer " + ChattyAIConfig.API_KEY.get().trim())
