@@ -50,8 +50,8 @@ public class ChattyChatEvents {
                     companion.rememberAssistantMessage(fallback);
                     player.sendSystemMessage(Component.literal("Chatty: " + fallback));
                 }
-            } else {
-                // Chatty silently analyzes the owner's ordinary chat without interrupting the conversation.
+            } else if (ChattyAIConfig.ANALYZE_OWNER_CHAT.get()) {
+                // Explicit opt-in: this sends ordinary owner messages to the configured AI provider.
                 ChattyBrain.observePlayerMessage(companion, player, original);
             }
         }
