@@ -18,23 +18,22 @@ public class ResidentScreen extends AbstractContainerScreen<ResidentMenu> {
     protected void init() {
         super.init();
         int x = leftPos + 8;
-        int y = topPos + 30;
+        int y = topPos + 34;
         addButton(x, y, 0, "Йди за мною");
-        addButton(x + 118, y, 1, "Чекай тут");
-        addButton(x, y + 28, 2, "Добувати дерево");
-        addButton(x + 118, y + 28, 3, "Працювати на фермі");
-        addButton(x, y + 56, 4, "Будувати хатину");
-        addButton(x + 118, y + 56, 5, "Самостійно");
-        addButton(x, y + 84, 6, "Усі жителі");
-        addButton(x + 118, y + 84, 7, "Стан жителя");
+        addButton(x + 80, y, 1, "Чекай");
+        addButton(x + 160, y, 2, "Деревина");
+        addButton(x, y + 28, 3, "Камінь");
+        addButton(x + 80, y + 28, 4, "Ферма");
+        addButton(x + 160, y + 28, 5, "Хатина");
+        addButton(x, y + 56, 6, "Самостійно");
+        addButton(x + 80, y + 56, 7, "Жителі");
+        addButton(x + 160, y + 56, 8, "Стан");
     }
 
     private void addButton(int x, int y, int id, String label) {
         addRenderableWidget(Button.builder(Component.literal(label), button -> {
-            if (minecraft != null && minecraft.gameMode != null) {
-                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id);
-            }
-        }).bounds(x, y, 110, 20).build());
+            if (minecraft != null && minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id);
+        }).bounds(x, y, 76, 20).build());
     }
 
     @Override
@@ -46,10 +45,7 @@ public class ResidentScreen extends AbstractContainerScreen<ResidentMenu> {
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         graphics.drawString(font, title, 8, 10, 0xFFFFFF, false);
-        if (menu.getResident() != null) {
-            graphics.drawString(font, menu.getResident().getResidentName() + " • " + menu.getResident().getProfession(),
-                8, 22, 0xE7D7A8, false);
-        }
+        graphics.drawString(font, "Обери завдання для жителя", 8, 22, 0xE7D7A8, false);
     }
 
     @Override
