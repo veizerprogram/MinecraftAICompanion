@@ -96,7 +96,14 @@ public final class ChattyBrain {
                 + "FOLLOW означає йти за власником; RETREAT — негайно повернутися до власника; "
                 + "WAIT — залишитися на місці; GUARD — залишитися поруч і захищатися від монстрів; "
                 + "EXPLORE — дослідити найближчу безпечну ділянку; NONE — не змінювати поведінку. "
-                + "Обирай лише одну дію. Не проси й не розкривай API-ключі, паролі чи особисті дані.");
+                + "GATHER_WOOD — зібрати до 8 найближчих колод; GATHER_STONE — добути камінь за наявності кирки; "
+                + "GATHER_IRON — добути залізну руду за наявності відповідної кирки; GATHER_COAL — добути вугілля; "
+                + "BUILD — поставити один звичайний повний блок із власного рюкзака позаду власника; "
+                + "EAT — використати їжу з рюкзака для відновлення здоров'я. "
+                + "Ти маєш власний рюкзак, автоматично підбираєш предмети поруч, можеш добувати лише колоди, камінь, залізну та вугільну руду, "
+                + "а також ставити звичайні блоки. Не заявляй, що маєш інструмент або ресурс, якщо цього немає у стані світу. "
+                + "Не руйнуй інші типи блоків і не вигадуй крафт. Обирай лише одну дію. "
+                + "Не проси й не розкривай API-ключі, паролі чи особисті дані.");
         messages.add(system);
 
         JsonObject user = new JsonObject();
@@ -140,7 +147,7 @@ public final class ChattyBrain {
                         if (!(currentOwner.serverLevel().getEntity(companionId) instanceof CompanionEntity current)
                                 || !current.isAlive() || !current.isOwnedBy(currentOwner)) return;
 
-                        if (!silentObservation) applyAction(current, decision.action);
+                        if (!silentObservation) applyAction(current, currentOwner, decision.action);
                         for (MemoryFact fact : decision.memories) {
                             current.rememberFact(fact.type, fact.text);
                         }
@@ -167,12 +174,17 @@ public final class ChattyBrain {
         });
     }
 
-    private static void applyAction(CompanionEntity companion, String action) {
+    private static void applyAction(CompanionEntity companion, ServerPlayer owner, String action) {
         switch (action) {
-            case "FOLLOW" -> companion.followOwner();
+            case "FOLLOW", "RETREAT" -> companion.followOwner();
             case "WAIT", "GUARD" -> companion.setStaying(true);
-            case "RETREAT" -> companion.followOwner();
             case "EXPLORE" -> companion.exploreNearby();
+            case "GATHER_WOOD" -> companion.startGathering("wood");
+            case "GATHER_STONE" -> companion.startGathering("stone");
+            case "GATHER_IRON" -> companion.startGathering("iron");
+            case "GATHER_COAL" -> companion.startGathering("coal");
+            case "BUILD" -> companion.placeBlockNearOwner(owner);
+            case "EAT" -> companion.useFoodFromBackpack();
             default -> { }
         }
     }
@@ -193,7 +205,8 @@ public final class ChattyBrain {
                     ? result.get("reply").getAsString() : "";
             String action = result.has("action") && !result.get("action").isJsonNull()
                     ? result.get("action").getAsString().toUpperCase(Locale.ROOT) : "NONE";
-            if (!Set.of("FOLLOW", "RETREAT", "WAIT", "GUARD", "EXPLORE", "NONE").contains(action)) action = "NONE";
+            if (!Set.of("FOLLOW", "RETREAT", "WAIT", "GUARD", "EXPLORE", "GATHER_WOOD",
+                    "GATHER_STONE", "GATHER_IRON", "GATHER_COAL", "BUILD", "EAT", "NONE").contains(action)) action = "NONE";
 
             java.util.List<MemoryFact> memories = new java.util.ArrayList<>();
             if (result.has("memories") && result.get("memories").isJsonArray()) {
@@ -276,6 +289,9 @@ public final class ChattyBrain {
                     .append(Math.round(item.distanceTo(player))).append(" блоків), ");
         }
         if (drops == 0) out.append("не помічені");
+        out.append(".\\nРесурси в радіусі 8 блоків від Chatty: ").append(companion.getNearbyResourceSummary());
+        out.append(".\\nВласний рюкзак Chatty: ").append(companion.getBackpackSummary());
+        out.append(".\\nChatty має автоматично підбирати предмети, що впали поруч, та може самостійно добувати обмежений набір ресурсів.");
         return out.toString();
     }
 
