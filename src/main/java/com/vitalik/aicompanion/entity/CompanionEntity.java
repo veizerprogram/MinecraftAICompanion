@@ -228,7 +228,7 @@ public class CompanionEntity extends PathfinderMob {
         while (iterator.hasNext()) {
             String entry = iterator.next();
             if (result.length() + entry.length() + 1 > 16000) break;
-            if (result.length() > 0) result.insert(0, "\\n");
+            if (result.length() > 0) result.insert(0, "\n");
             result.insert(0, entry);
         }
         return result.toString();
@@ -236,7 +236,7 @@ public class CompanionEntity extends PathfinderMob {
 
     public String getHeardMessagesContext() {
         ensureMemoryLoaded();
-        return String.join("\\n", heardMessages);
+        return String.join("\n", heardMessages);
     }
 
     public String observeOwnerMovement(Player owner) {
@@ -275,6 +275,11 @@ public class CompanionEntity extends PathfinderMob {
                 if (out.length() > 0) out.append(", ");
                 out.append(stack.getCount()).append("x ").append(stack.getHoverName().getString());
             }
+        }
+        ItemStack hand = getMainHandItem();
+        if (!hand.isEmpty()) {
+            if (out.length() > 0) out.append(", ");
+            out.append("у руці: ").append(hand.getCount()).append("x ").append(hand.getHoverName().getString());
         }
         return out.length() == 0 ? "порожній" : out.toString();
     }
