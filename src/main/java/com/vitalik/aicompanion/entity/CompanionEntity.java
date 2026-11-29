@@ -6,6 +6,15 @@ import com.vitalik.aicompanion.ChattyMemoryStore;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -45,6 +54,12 @@ public class CompanionEntity extends PathfinderMob {
     private boolean exploring = false;
     private Vec3 lastObservedOwnerPosition;
     private boolean memoryLoaded = false;
+    private final SimpleContainer backpack = new SimpleContainer(18);
+    private ResourceTask resourceTask = ResourceTask.NONE;
+    private BlockPos resourceTarget;
+    private int gatheredCount;
+
+    private enum ResourceTask { NONE, WOOD, STONE, IRON, COAL }
 
     public CompanionEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -230,6 +245,182 @@ public class CompanionEntity extends PathfinderMob {
                 delta.x, delta.y, delta.z, Math.sqrt(delta.horizontalDistanceSqr() + delta.y * delta.y));
     }
 
+
+    public String getBackpackSummary() {
+        StringBuilder out = new StringBuilder();
+        for (ItemStack stack : backpack.getItems()) {
+            if (!stack.isEmpty()) {
+                if (out.length() > 0) out.append(", ");
+                out.append(stack.getCount()).append("x ").append(stack.getHoverName().getString());
+            }
+        }
+        return out.length() == 0 ? "порожній" : out.toString();
+    }
+
+    public boolean startGathering(String resourceName) {
+        ResourceTask requested = switch (resourceName == null ? "" : resourceName.toLowerCase(java.util.Locale.ROOT)) {
+            case "wood", "дерево", "деревина" -> ResourceTask.WOOD;
+            case "stone", "камінь" -> ResourceTask.STONE;
+            case "iron", "залізо", "руда" -> ResourceTask.IRON;
+            case "coal", "вугілля" -> ResourceTask.COAL;
+            default -> ResourceTask.NONE;
+        };
+        if (requested == ResourceTask.NONE) return false;
+        BlockPos target = findNearestResource(requested);
+        if (target == null) return false;
+        resourceTask = requested;
+        resourceTarget = target;
+        gatheredCount = 0;
+        staying = false;
+        exploring = false;
+        getNavigation().stop();
+        getNavigation().moveTo(target.getX() + 0.5D, target.getY(), target.getZ() + 0.5D, 1.0D);
+        return true;
+    }
+
+    public boolean placeBlockNearOwner(Player owner) {
+        if (owner == null || owner.level() != level() || backpack.isEmpty()) return false;
+        BlockPos target = owner.blockPosition().relative(owner.getDirection().getOpposite());
+        if (!level().getBlockState(target).canBeReplaced()) return false;
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
+            if (!(stack.getItem() instanceof BlockItem blockItem)) continue;
+            BlockState state = blockItem.getBlock().defaultBlockState();
+            if (state.hasBlockEntity() || !state.blocksMotion() || !state.canSurvive(level(), target)) continue;
+            if (level().setBlock(target, state, 3)) {
+                stack.shrink(1);
+                backpack.setChanged();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean useFoodFromBackpack() {
+        if (getHealth() >= getMaxHealth() - 1.0F) return false;
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
+            if (stack.isEmpty() || !stack.isEdible()) continue;
+            net.minecraft.world.food.FoodProperties food = stack.getFoodProperties(this);
+            if (food == null) continue;
+            float healing = Math.max(1.0F, food.getNutrition() * 0.5F);
+            stack.shrink(1);
+            heal(healing);
+            backpack.setChanged();
+            return true;
+        }
+        return false;
+    }
+
+    private BlockPos findNearestResource(ResourceTask task) {
+        BlockPos origin = blockPosition();
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(
+                origin.getX() - 12, origin.getY() - 5, origin.getZ() - 12,
+                origin.getX() + 12, origin.getY() + 5, origin.getZ() + 12)) {
+            BlockState state = level().getBlockState(pos);
+            if (!isWantedResource(state, task) || state.hasBlockEntity()
+                    || state.getDestroySpeed(level(), pos) < 0.0F) continue;
+            double distance = pos.distToCenterSqr(position());
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = pos.immutable();
+            }
+        }
+        return best;
+    }
+
+    private boolean isWantedResource(BlockState state, ResourceTask task) {
+        return switch (task) {
+            case WOOD -> state.is(BlockTags.LOGS);
+            case STONE -> state.is(Blocks.STONE) || state.is(Blocks.COBBLESTONE)
+                    || state.is(Blocks.DEEPSLATE) || state.is(Blocks.COBBLED_DEEPSLATE);
+            case IRON -> state.is(Blocks.IRON_ORE) || state.is(Blocks.DEEPSLATE_IRON_ORE);
+            case COAL -> state.is(Blocks.COAL_ORE) || state.is(Blocks.DEEPSLATE_COAL_ORE);
+            default -> false;
+        };
+    }
+
+    private boolean hasCorrectTool(BlockState state) {
+        if (getMainHandItem().isCorrectToolForDrops(state)) return true;
+        for (ItemStack stack : backpack.getItems()) {
+            if (stack.isCorrectToolForDrops(state)) return true;
+        }
+        return false;
+    }
+
+    private void equipCorrectTool(BlockState state) {
+        if (getMainHandItem().isCorrectToolForDrops(state)) return;
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack candidate = backpack.getItem(i);
+            if (!candidate.isEmpty() && candidate.isCorrectToolForDrops(state)) {
+                ItemStack oldHand = getMainHandItem().copy();
+                if (!oldHand.isEmpty() && !backpack.canAddItem(oldHand)) return;
+                if (!oldHand.isEmpty()) backpack.addItem(oldHand);
+                setItemSlot(EquipmentSlot.MAINHAND, candidate.copy());
+                backpack.setItem(i, ItemStack.EMPTY);
+                backpack.setChanged();
+                return;
+            }
+        }
+    }
+
+    private void collectNearbyDrops() {
+        for (ItemEntity drop : level().getEntitiesOfClass(
+                ItemEntity.class, getBoundingBox().inflate(1.5D), ItemEntity::isAlive)) {
+            ItemStack remaining = backpack.addItem(drop.getItem().copy());
+            if (remaining.isEmpty()) drop.discard();
+            else drop.setItem(remaining);
+        }
+    }
+
+    private void tickResourceTask() {
+        if (resourceTask == ResourceTask.NONE) return;
+        if (resourceTarget == null || !isWantedResource(level().getBlockState(resourceTarget), resourceTask)) {
+            resourceTarget = findNearestResource(resourceTask);
+            if (resourceTarget == null) {
+                finishResourceTask("Поруч більше немає потрібних ресурсів. У рюкзаку: " + getBackpackSummary());
+                return;
+            }
+        }
+
+        BlockState state = level().getBlockState(resourceTarget);
+        boolean needsTool = resourceTask != ResourceTask.WOOD;
+        if (needsTool && !hasCorrectTool(state)) {
+            finishResourceTask("Для цього ресурсу потрібен відповідний інструмент. У мене його немає.");
+            return;
+        }
+        equipCorrectTool(state);
+        double distance = distanceToSqr(
+                resourceTarget.getX() + 0.5D, resourceTarget.getY() + 0.5D, resourceTarget.getZ() + 0.5D);
+        if (distance > 4.0D) {
+            getNavigation().moveTo(resourceTarget.getX() + 0.5D, resourceTarget.getY(),
+                    resourceTarget.getZ() + 0.5D, 1.0D);
+            return;
+        }
+
+        BlockPos mined = resourceTarget;
+        if (level().destroyBlock(mined, true, this)) {
+            gatheredCount++;
+            collectNearbyDrops();
+            resourceTarget = null;
+            if (gatheredCount >= 8) {
+                finishResourceTask("Зібрав " + gatheredCount + " блоків. Мій рюкзак: " + getBackpackSummary());
+            }
+        } else {
+            finishResourceTask("Не вдалося добути цей блок.");
+        }
+    }
+
+    private void finishResourceTask(String message) {
+        resourceTask = ResourceTask.NONE;
+        resourceTarget = null;
+        getNavigation().stop();
+        Player owner = ownerUUID == null ? null : level().getPlayerByUUID(ownerUUID);
+        if (owner != null) owner.sendSystemMessage(Component.literal("Chatty: " + message));
+    }
+
     public String getLastObservedChat() {
         return lastObservedChat;
     }
@@ -241,17 +432,23 @@ public class CompanionEntity extends PathfinderMob {
     public void setStaying(boolean staying) {
         this.staying = staying;
         this.exploring = false;
+        this.resourceTask = ResourceTask.NONE;
+        this.resourceTarget = null;
         this.getNavigation().stop();
     }
 
     public void followOwner() {
         this.staying = false;
         this.exploring = false;
+        this.resourceTask = ResourceTask.NONE;
+        this.resourceTarget = null;
         this.getNavigation().stop();
     }
 
     public boolean exploreNearby() {
         this.staying = false;
+        this.resourceTask = ResourceTask.NONE;
+        this.resourceTarget = null;
         this.getNavigation().stop();
         Vec3 target = DefaultRandomPos.getPos(this, 8, 5);
         if (target == null) return false;
@@ -263,7 +460,13 @@ public class CompanionEntity extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
-        if (this.level().isClientSide || ownerUUID == null || staying || this.tickCount % 20 != 0) return;
+        if (this.level().isClientSide || ownerUUID == null) return;
+        if (this.tickCount % 10 == 0) collectNearbyDrops();
+        if (resourceTask != ResourceTask.NONE) {
+            if (this.tickCount % 5 == 0) tickResourceTask();
+            return;
+        }
+        if (staying || this.tickCount % 20 != 0) return;
         if (exploring && !this.getNavigation().isInProgress()) exploring = false;
 
         int intervalTicks = ChattyAIConfig.AUTONOMY_INTERVAL_SECONDS.get() * 20;
@@ -301,6 +504,7 @@ public class CompanionEntity extends PathfinderMob {
         ListTag heard = new ListTag();
         for (String entry : heardMessages) heard.add(StringTag.valueOf(entry));
         tag.put("HeardChatHistory", heard);
+        net.minecraft.world.ContainerHelper.saveAllItems(tag, backpack.getItems());
     }
 
     @Override
@@ -321,6 +525,8 @@ public class CompanionEntity extends PathfinderMob {
         for (int i = Math.max(0, heard.size() - 12); i < heard.size(); i++) {
             heardMessages.addLast(heard.getString(i));
         }
+        net.minecraft.world.ContainerHelper.loadAllItems(tag, backpack.getItems());
+        backpack.setChanged();
         memoryLoaded = false;
     }
 
