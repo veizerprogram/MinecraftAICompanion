@@ -32,7 +32,7 @@ public class ResidentMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (id < 0 || id > 8) return false;
+        if (id < 0 || id > 21) return false;
         if (resident != null && resident.isAlive()) resident.applyPlayerOrder(player, id);
         return true;
     }
