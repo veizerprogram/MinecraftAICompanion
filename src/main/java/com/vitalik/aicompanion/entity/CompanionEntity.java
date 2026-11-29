@@ -273,7 +273,7 @@ public class CompanionEntity extends AgeableMob {
             if (!crop.isMaxAge(state)) { workTarget = null; return; }
             BlockPos harvested = workTarget;
             level().destroyBlock(harvested, true, this);
-            level().setBlock(harvested, state.setValue(crop.getAgeProperty(), 0), 3);
+            level().setBlock(harvested, state.setValue(CropBlock.AGE, 0), 3);
         } else level().destroyBlock(workTarget, true, this);
         workTarget = null;
         collectNearbyDrops();
