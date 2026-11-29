@@ -144,7 +144,7 @@ public class CompanionEntity extends AgeableMob {
             else if (distanceToSqr(target) > 9.0D) getNavigation().moveTo(target, 1.05D);
         }
         if ((currentOrder.equals("Добуває деревину") || currentOrder.equals("Добуває камінь") || currentOrder.equals("Працює на фермі")) && tickCount % 10 == 0) processWorkOrder();
-        if (currentOrder.equals("Будує хатину") && tickCount % 8 == 0) buildShelterStep();
+        if (currentOrder.startsWith("Будує") && tickCount % 8 == 0) buildShelterStep();
 
         // Residents occasionally meet, become friends and may start a family.
         if (tickCount % 100 == 0 && !isBaby()) socialize();
@@ -428,6 +428,27 @@ public class CompanionEntity extends AgeableMob {
             if (distance < bestDistance) { bestDistance = distance; best = pos.immutable(); }
         }
         return best;
+    }
+
+    private void plantNearbyCrop() {
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack seed = backpack.getItem(i);
+            net.minecraft.world.level.block.Block cropBlock = null;
+            if (seed.is(net.minecraft.world.item.Items.WHEAT_SEEDS)) cropBlock = Blocks.WHEAT;
+            else if (seed.is(net.minecraft.world.item.Items.CARROT)) cropBlock = Blocks.CARROTS;
+            else if (seed.is(net.minecraft.world.item.Items.POTATO)) cropBlock = Blocks.POTATOES;
+            else if (seed.is(net.minecraft.world.item.Items.BEETROOT_SEEDS)) cropBlock = Blocks.BEETROOTS;
+            if (cropBlock == null || seed.isEmpty()) continue;
+            BlockPos origin = blockPosition();
+            for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-5,-1,-5), origin.offset(5,1,5))) {
+                if (level().getBlockState(pos).is(Blocks.FARMLAND) && level().getBlockState(pos.above()).isAir()) {
+                    level().setBlock(pos.above(), cropBlock.defaultBlockState(), 3);
+                    seed.shrink(1);
+                    backpack.setChanged();
+                    return;
+                }
+            }
+        }
     }
 
     private void collectNearbyDrops() {
