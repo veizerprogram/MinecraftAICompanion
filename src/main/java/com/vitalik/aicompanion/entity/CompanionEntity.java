@@ -137,7 +137,7 @@ public class CompanionEntity extends AgeableMob {
             if (target == null || !target.isAlive()) followTarget = null;
             else if (distanceToSqr(target) > 9.0D) getNavigation().moveTo(target, 1.05D);
         }
-        if ((currentOrder.equals("Добуває деревину") || currentOrder.equals("Працює на фермі")) && tickCount % 10 == 0) processWorkOrder();
+        if ((currentOrder.equals("Добуває деревину") || currentOrder.equals("Добуває камінь") || currentOrder.equals("Працює на фермі")) && tickCount % 10 == 0) processWorkOrder();
         if (currentOrder.equals("Будує хатину") && tickCount % 8 == 0) buildShelterStep();
 
         // Residents occasionally meet, become friends and may start a family.
