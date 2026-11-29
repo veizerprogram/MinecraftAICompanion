@@ -6,7 +6,7 @@ import java.util.Set;
 
 /** Flexible offline intent recognition for common Ukrainian and English phrases. */
 public final class ChattyIntentParser {
-    public enum Intent { FOLLOW, WAIT, EXPLORE, GATHER_WOOD, GATHER_STONE, GATHER_IRON, GATHER_COAL, BUILD, EAT, INVENTORY, STATUS, GREETING, UNKNOWN }
+    public enum Intent { FOLLOW, WAIT, EXPLORE, GATHER_WOOD, GATHER_STONE, GATHER_IRON, GATHER_COAL, BUILD, EAT, INVENTORY, GIVE, STATUS, GREETING, UNKNOWN }
     private static final Set<String> NAMES = Set.of("chatty", "чатті", "чатти", "чатік", "чатик", "чати");
     private static final Set<String> NEGATIONS = Set.of("не", "ніколи", "don't", "dont", "never");
     private ChattyIntentParser() {}
@@ -30,6 +30,8 @@ public final class ChattyIntentParser {
                 && hasAny(words, "добуд", "назбир", "збери", "gather", "mine", "collect", "get", "bring")) return Intent.GATHER_COAL;
         if (hasAny(words, "постав", "побуд", "будуй", "build", "place", "розмісти")) return Intent.BUILD;
         if (hasAny(words, "поїж", "перекуси", "підлікуйся", "їж", "eat", "heal")) return Intent.EAT;
+        if (hasAny(words, "віддай", "поверни", "скинь", "give", "return")
+                && hasAny(words, "ресурс", "предмет", "рюкзак", "інвентар", "items", "resources", "backpack")) return Intent.GIVE;
         if (hasAny(words, "інвентар", "рюкзак", "ресурси", "inventory", "backpack", "what", "маєш")) return Intent.INVENTORY;
         if (hasAny(words, "дослід", "розвід", "оглян", "погуля", "explor", "scout", "lookaround")) return Intent.EXPLORE;
         if (hasAny(words, "робиш", "займа", "справи", "думаєш", "status")
