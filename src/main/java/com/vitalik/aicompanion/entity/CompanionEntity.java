@@ -65,6 +65,8 @@ public class CompanionEntity extends AgeableMob {
     private UUID followTarget;
     private BlockPos workTarget;
     private int buildStep;
+    private int workProgress;
+    private int workRequiredTicks;
     private final SimpleContainer backpack = new SimpleContainer(18);
     private final Map<UUID, Integer> relationships = new HashMap<>();
     private boolean playerCommanded;
@@ -289,36 +291,139 @@ public class CompanionEntity extends AgeableMob {
     }
 
     private void processWorkOrder() {
-        if (workTarget == null || (currentOrder.equals("Добуває деревину") && !level().getBlockState(workTarget).is(BlockTags.LOGS))
-                || (currentOrder.equals("Добуває камінь") && !level().getBlockState(workTarget).is(Blocks.COBBLESTONE))
-                || (currentOrder.equals("Працює на фермі") && !(level().getBlockState(workTarget).getBlock() instanceof CropBlock))) {
+        if (workTarget == null || !isValidWorkTarget(workTarget)) {
             workTarget = findWorkTarget();
-            if (workTarget == null) { getNavigation().stop(); return; }
+            workProgress = 0;
+            if (workTarget == null) {
+                getNavigation().stop();
+                return;
+            }
         }
-        if (distanceToSqr(Vec3.atCenterOf(workTarget)) > 4.0D) {
-            getNavigation().moveTo(workTarget.getX() + 0.5D, workTarget.getY(), workTarget.getZ() + 0.5D, 0.9D);
+
+        // Stand beside the block, never on top of the trunk or inside the tree.
+        BlockPos stand = findStandingPosition(workTarget);
+        if (stand == null) {
+            workTarget = null;
             return;
         }
+        if (distanceToSqr(Vec3.atCenterOf(stand)) > 2.8D) {
+            getNavigation().moveTo(stand.getX() + 0.5D, stand.getY(), stand.getZ() + 0.5D, 0.85D);
+            return;
+        }
+        getNavigation().stop();
+
         BlockState state = level().getBlockState(workTarget);
-        if (currentOrder.equals("Працює на фермі") && state.getBlock() instanceof CropBlock crop) {
-            if (!crop.isMaxAge(state)) { workTarget = null; return; }
-            BlockPos harvested = workTarget;
-            level().destroyBlock(harvested, true, this);
-            level().setBlock(harvested, state.setValue(CropBlock.AGE, 0), 3);
-        } else level().destroyBlock(workTarget, true, this);
+        if (state.isAir()) { workTarget = null; workProgress = 0; return; }
+
+        ItemStack tool = findWorkTool(state);
+        boolean needsPickaxe = currentOrder.equals("Добуває камінь");
+        if (needsPickaxe && tool.isEmpty()) {
+            // No pickaxe: don't pretend to mine stone with bare hands.
+            currentOrder = "Потрібна кирка";
+            return;
+        }
+
+        float hardness = state.getDestroySpeed(level(), workTarget);
+        if (hardness < 0) { workTarget = null; return; }
+        if (workRequiredTicks <= 0) {
+            float speed = tool.isEmpty() ? 1.0F : Math.max(1.0F, tool.getDestroySpeed(state));
+            workRequiredTicks = Math.max(8, (int)(Math.max(0.2F, hardness) * 30.0F / speed));
+        }
+        workProgress++;
+        if (workProgress < workRequiredTicks) return;
+
+        ItemStack oldHand = getMainHandItem().copy();
+        boolean equippedTool = !tool.isEmpty();
+        if (equippedTool) {
+            int toolSlot = findBackpackSlot(tool);
+            if (toolSlot >= 0) {
+                ItemStack movedTool = backpack.removeItem(toolSlot, 1);
+                setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, movedTool);
+            }
+        }
+
+        BlockPos mined = workTarget;
+        boolean drops = level().destroyBlock(mined, true, this);
+        if (equippedTool) {
+            ItemStack used = getMainHandItem();
+            if (!used.isEmpty() && used.isDamageableItem()) used.hurtAndBreak(1, this, entity -> {});
+            if (!used.isEmpty()) {
+                ItemStack remainder = backpack.addItem(used);
+                if (!remainder.isEmpty()) spawnAtLocation(remainder);
+            }
+            setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, oldHand);
+            backpack.setChanged();
+        }
         workTarget = null;
+        workProgress = 0;
+        workRequiredTicks = 0;
         collectNearbyDrops();
+    }
+
+    private boolean isValidWorkTarget(BlockPos pos) {
+        BlockState state = level().getBlockState(pos);
+        if (currentOrder.equals("Добуває деревину")) return state.is(BlockTags.LOGS)
+            && pos.getY() <= blockPosition().getY() + 2;
+        if (currentOrder.equals("Добуває камінь")) return isMineableStone(state)
+            && pos.getY() >= blockPosition().getY() - 1 && pos.getY() <= blockPosition().getY() + 1;
+        return currentOrder.equals("Працює на фермі")
+            && state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state);
+    }
+
+    private boolean isMineableStone(BlockState state) {
+        return state.is(Blocks.STONE) || state.is(Blocks.COBBLESTONE) || state.is(Blocks.DEEPSLATE)
+            || state.is(Blocks.COBBLED_DEEPSLATE) || state.is(Blocks.ANDESITE)
+            || state.is(Blocks.DIORITE) || state.is(Blocks.GRANITE);
+    }
+
+    private BlockPos findStandingPosition(BlockPos target) {
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (BlockPos candidate : List.of(target.north(), target.south(), target.east(), target.west())) {
+            BlockPos feet = new BlockPos(candidate.getX(), blockPosition().getY(), candidate.getZ());
+            if (!level().getBlockState(feet).isAir() || !level().getBlockState(feet.above()).isAir()) continue;
+            if (!level().getBlockState(feet.below()).isSolid()) continue;
+            double d = feet.distToCenterSqr(position());
+            if (d < bestDistance) { bestDistance = d; best = feet; }
+        }
+        return best;
+    }
+
+    private ItemStack findWorkTool(BlockState state) {
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
+            if (stack.isEmpty() || !stack.isDamageableItem()) continue;
+            String name = stack.getDescriptionId();
+            if (currentOrder.equals("Добуває деревину") && name.contains("axe")) return stack;
+            if (currentOrder.equals("Добуває камінь") && name.contains("pickaxe")) return stack;
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private int findBackpackSlot(ItemStack target) {
+        for (int i = 0; i < backpack.getContainerSize(); i++)
+            if (backpack.getItem(i) == target || ItemStack.isSameItemSameTags(backpack.getItem(i), target)) return i;
+        return -1;
     }
 
     private BlockPos findWorkTarget() {
         BlockPos origin = blockPosition(), best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-14,-5,-14), origin.offset(14,5,14))) {
+        int minY = currentOrder.equals("Добуває деревину") ? -1 : -1;
+        int maxY = currentOrder.equals("Добуває деревину") ? 2 : 1;
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-10,minY,-10), origin.offset(10,maxY,10))) {
             BlockState state = level().getBlockState(pos);
-            boolean wanted = currentOrder.equals("Добуває деревину") ? state.is(BlockTags.LOGS)
-                : currentOrder.equals("Добуває камінь") ? state.is(Blocks.COBBLESTONE)
-                : state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state);
-            if (!wanted || state.hasBlockEntity()) continue;
+            boolean wanted;
+            if (currentOrder.equals("Добуває деревину")) {
+                wanted = state.is(BlockTags.LOGS) && pos.getY() <= origin.getY() + 2;
+                // Prefer the lowest log in a trunk so the resident chops from the ground up.
+                if (wanted && level().getBlockState(pos.below()).is(BlockTags.LOGS)) wanted = false;
+            } else if (currentOrder.equals("Добуває камінь")) {
+                wanted = isMineableStone(state) && !state.hasBlockEntity();
+            } else {
+                wanted = state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state);
+            }
+            if (!wanted || findStandingPosition(pos) == null) continue;
             double distance = pos.distToCenterSqr(position());
             if (distance < bestDistance) { bestDistance = distance; best = pos.immutable(); }
         }
