@@ -90,6 +90,11 @@ public class ChattyChatEvents {
                     ? "Перекусив і трохи відновив здоров'я."
                     : "У мене немає їжі або зараз не потрібно відновлювати здоров'я.";
             case INVENTORY -> "У моєму рюкзаку: " + companion.getBackpackSummary() + ".";
+            case GIVE -> {
+                int returned = companion.returnBackpackToOwner(player);
+                yield returned > 0 ? "Повернув тобі " + returned + " предмет(ів)."
+                        : "Не зміг передати предмети: рюкзак порожній або твій інвентар заповнений.";
+            }
             case STATUS -> companion.isStaying()
                     ? "Зараз чекаю тут і стежу за місцевістю."
                     : "Я поруч і спостерігаю за тим, що відбувається.";
