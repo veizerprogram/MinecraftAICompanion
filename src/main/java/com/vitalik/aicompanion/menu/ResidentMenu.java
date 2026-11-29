@@ -2,29 +2,23 @@ package com.vitalik.aicompanion.menu;
 
 import com.vitalik.aicompanion.entity.CompanionEntity;
 import com.vitalik.aicompanion.registry.ModMenus;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.MenuType;
 
 public class ResidentMenu extends AbstractContainerMenu {
     private final CompanionEntity resident;
 
     public ResidentMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-        this(id, inventory, resolve(data.readVarInt()));
+        super(ModMenus.RESIDENT.get(), id);
+        data.readVarInt();
+        this.resident = null;
     }
 
     public ResidentMenu(int id, Inventory inventory, CompanionEntity resident) {
         super(ModMenus.RESIDENT.get(), id);
         this.resident = resident;
-    }
-
-    private static CompanionEntity resolve(int entityId) {
-        if (Minecraft.getInstance().level == null) return null;
-        var entity = Minecraft.getInstance().level.getEntity(entityId);
-        return entity instanceof CompanionEntity resident ? resident : null;
     }
 
     @Override
