@@ -246,6 +246,22 @@ public class CompanionEntity extends PathfinderMob {
     }
 
 
+    public String getNearbyResourceSummary() {
+        int wood = 0, stone = 0, iron = 0, coal = 0;
+        BlockPos origin = blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(
+                origin.getX() - 8, origin.getY() - 4, origin.getZ() - 8,
+                origin.getX() + 8, origin.getY() + 4, origin.getZ() + 8)) {
+            BlockState state = level().getBlockState(pos);
+            if (state.is(BlockTags.LOGS)) wood++;
+            else if (state.is(Blocks.IRON_ORE) || state.is(Blocks.DEEPSLATE_IRON_ORE)) iron++;
+            else if (state.is(Blocks.COAL_ORE) || state.is(Blocks.DEEPSLATE_COAL_ORE)) coal++;
+            else if (state.is(Blocks.STONE) || state.is(Blocks.COBBLESTONE)
+                    || state.is(Blocks.DEEPSLATE) || state.is(Blocks.COBBLED_DEEPSLATE)) stone++;
+        }
+        return "деревина: " + wood + ", камінь: " + stone + ", залізна руда: " + iron + ", вугілля: " + coal;
+    }
+
     public String getBackpackSummary() {
         StringBuilder out = new StringBuilder();
         for (ItemStack stack : backpack.getItems()) {
