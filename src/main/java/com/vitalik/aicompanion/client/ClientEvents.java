@@ -4,6 +4,9 @@ package com.vitalik.aicompanion.client;
 import com.vitalik.aicompanion.AICompanionMod;
 import com.vitalik.aicompanion.registry.ModEntities;
 import com.vitalik.aicompanion.entity.CompanionEntity;
+import com.vitalik.aicompanion.menu.ResidentMenu;
+import com.vitalik.aicompanion.registry.ModMenus;
+import net.minecraftforge.client.event.RegisterMenuScreensEvent;
 
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -22,6 +25,11 @@ import net.minecraftforge.fml.common.Mod;
         value = Dist.CLIENT
 )
 public class ClientEvents {
+
+    @SubscribeEvent
+    public static void registerScreens(RegisterMenuScreensEvent event) {
+        event.register(ModMenus.RESIDENT.get(), ResidentScreen::new);
+    }
 
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
