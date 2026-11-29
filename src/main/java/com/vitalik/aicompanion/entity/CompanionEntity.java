@@ -5,6 +5,17 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.AgeableMob;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.network.NetworkHooks;
+import net.minecraft.world.SimpleMenuProvider;
+import com.vitalik.aicompanion.menu.ResidentMenu;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -49,6 +60,10 @@ public class CompanionEntity extends AgeableMob {
     private int breedingCooldown;
     private UUID partner;
     private BlockPos homePos;
+    private UUID followTarget;
+    private BlockPos workTarget;
+    private int buildStep;
+    private final SimpleContainer backpack = new SimpleContainer(18);
     private boolean playerCommanded;
     private String currentOrder = "Самостійне життя";
 
@@ -115,6 +130,15 @@ public class CompanionEntity extends AgeableMob {
             setPose(Pose.STANDING);
             happiness = Math.min(100, happiness + 5);
         }
+
+        if (tickCount % 10 == 0) collectNearbyDrops();
+        if (followTarget != null && tickCount % 10 == 0) {
+            Player target = level().getPlayerByUUID(followTarget);
+            if (target == null || !target.isAlive()) followTarget = null;
+            else if (distanceToSqr(target) > 9.0D) getNavigation().moveTo(target, 1.05D);
+        }
+        if ((currentOrder.equals("Добуває деревину") || currentOrder.equals("Працює на фермі")) && tickCount % 10 == 0) processWorkOrder();
+        if (currentOrder.equals("Будує хатину") && tickCount % 8 == 0) buildShelterStep();
 
         // Residents occasionally meet, become friends and may start a family.
         if (tickCount % 100 == 0 && !isBaby()) socialize();
@@ -206,11 +230,98 @@ public class CompanionEntity extends AgeableMob {
     @Override
     public net.minecraft.world.InteractionResult mobInteract(Player player, net.minecraft.world.InteractionHand hand) {
         if (level().isClientSide) return net.minecraft.world.InteractionResult.SUCCESS;
-        player.sendSystemMessage(Component.literal("§6" + residentName + "§f — " + profession
-            + "\nХарактер: " + personality + " | Їжа: " + hunger + "% | Настрій: " + happiness + "%"
-            + "\nЗавдання: " + currentOrder
-            + "\nПоки що керування доступне через меню цивілізації, яке додаємо наступним етапом."));
+        if (player instanceof ServerPlayer serverPlayer) {
+            NetworkHooks.openScreen(serverPlayer,
+                new SimpleMenuProvider((id, inventory, viewer) -> new ResidentMenu(id, inventory, this),
+                    Component.literal(residentName)), buffer -> buffer.writeVarInt(getId()));
+        }
         return net.minecraft.world.InteractionResult.CONSUME;
+    }
+
+    public void applyPlayerOrder(Player player, int order) {
+        if (player == null || player.level() != level()) return;
+        switch (order) {
+            case 0 -> { followTarget = player.getUUID(); currentOrder = "Йде за гравцем"; getNavigation().moveTo(player, 1.05D); }
+            case 1 -> { followTarget = null; currentOrder = "Чекає тут"; getNavigation().stop(); }
+            case 2 -> { followTarget = null; profession = "Лісоруб"; currentOrder = "Добуває деревину"; workTarget = null; getNavigation().stop(); }
+            case 3 -> { followTarget = null; profession = "Фермер"; currentOrder = "Працює на фермі"; workTarget = null; getNavigation().stop(); }
+            case 4 -> { followTarget = null; profession = "Будівельник"; currentOrder = "Будує хатину"; buildStep = 0; getNavigation().stop(); }
+            case 5 -> { followTarget = null; currentOrder = "Самостійне життя"; getNavigation().stop(); }
+            case 6 -> {
+                player.sendSystemMessage(Component.literal("§6Жителі поруч:"));
+                List<CompanionEntity> residents = level().getEntitiesOfClass(CompanionEntity.class,
+                    new AABB(player.blockPosition()).inflate(128), CompanionEntity::isAlive);
+                for (CompanionEntity resident : residents) player.sendSystemMessage(Component.literal("• " + resident.getResidentSummary()));
+            }
+            case 7 -> player.sendSystemMessage(Component.literal("§6" + getResidentSummary() + "\nРюкзак: " + getBackpackSummary()));
+        }
+        if (order >= 0 && order <= 5) player.sendSystemMessage(Component.literal("§a" + residentName + ": §f" + currentOrder));
+    }
+
+    private void processWorkOrder() {
+        if (workTarget == null || (currentOrder.equals("Добуває деревину") && !level().getBlockState(workTarget).is(BlockTags.LOGS))
+                || (currentOrder.equals("Працює на фермі") && !(level().getBlockState(workTarget).getBlock() instanceof CropBlock))) {
+            workTarget = findWorkTarget();
+            if (workTarget == null) { getNavigation().stop(); return; }
+        }
+        if (distanceToSqr(Vec3.atCenterOf(workTarget)) > 4.0D) {
+            getNavigation().moveTo(workTarget.getX() + 0.5D, workTarget.getY(), workTarget.getZ() + 0.5D, 0.9D);
+            return;
+        }
+        BlockState state = level().getBlockState(workTarget);
+        if (currentOrder.equals("Працює на фермі") && state.getBlock() instanceof CropBlock crop) {
+            if (!crop.isMaxAge(state)) { workTarget = null; return; }
+            BlockPos harvested = workTarget;
+            level().destroyBlock(harvested, true, this);
+            level().setBlock(harvested, state.setValue(crop.getAgeProperty(), 0), 3);
+        } else level().destroyBlock(workTarget, true, this);
+        workTarget = null;
+        collectNearbyDrops();
+    }
+
+    private BlockPos findWorkTarget() {
+        BlockPos origin = blockPosition(), best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-14,-5,-14), origin.offset(14,5,14))) {
+            BlockState state = level().getBlockState(pos);
+            boolean wanted = currentOrder.equals("Добуває деревину") ? state.is(BlockTags.LOGS)
+                : state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state);
+            if (!wanted || state.hasBlockEntity()) continue;
+            double distance = pos.distToCenterSqr(position());
+            if (distance < bestDistance) { bestDistance = distance; best = pos.immutable(); }
+        }
+        return best;
+    }
+
+    private void collectNearbyDrops() {
+        for (ItemEntity item : level().getEntitiesOfClass(ItemEntity.class, getBoundingBox().inflate(2.0D), ItemEntity::isAlive)) {
+            ItemStack remainder = backpack.addItem(item.getItem().copy());
+            if (remainder.isEmpty()) item.discard(); else item.setItem(remainder);
+        }
+    }
+
+    private void buildShelterStep() {
+        if (buildStep >= 20) { currentOrder = "Самостійне життя"; return; }
+        int[][] offsets = {{-2,0,-2},{-2,0,-1},{-2,0,0},{-2,0,1},{-2,0,2},{2,0,-2},{2,0,-1},{2,0,0},{2,0,1},{2,0,2},{-1,0,-2},{0,0,-2},{1,0,-2},{-1,0,2},{0,0,2},{1,0,2},{-2,1,-2},{2,1,-2},{-2,1,2},{2,1,2}};
+        BlockPos target = blockPosition().offset(offsets[buildStep][0], offsets[buildStep][1], offsets[buildStep][2]);
+        if (!level().getBlockState(target).canBeReplaced()) { buildStep++; return; }
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
+            if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem blockItem)) continue;
+            BlockState placed = blockItem.getBlock().defaultBlockState();
+            if (!placed.blocksMotion() || placed.hasBlockEntity() || !placed.canSurvive(level(), target)) continue;
+            if (level().setBlock(target, placed, 3)) { stack.shrink(1); backpack.setChanged(); buildStep++; return; }
+        }
+        currentOrder = "Добуває деревину"; profession = "Лісоруб"; workTarget = null;
+    }
+
+    private String getBackpackSummary() {
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
+            if (!stack.isEmpty()) { if (result.length() > 0) result.append(", "); result.append(stack.getCount()).append("x ").append(stack.getHoverName().getString()); }
+        }
+        return result.length() == 0 ? "порожній" : result.toString();
     }
 
     @Override
@@ -229,6 +340,13 @@ public class CompanionEntity extends AgeableMob {
         tag.putString("CurrentOrder", currentOrder);
         tag.putBoolean("PlayerCommanded", playerCommanded);
         if (partner != null) tag.putUUID("Partner", partner);
+        if (followTarget != null) tag.putUUID("FollowTarget", followTarget);
+        net.minecraft.nbt.ListTag inventoryTag = new net.minecraft.nbt.ListTag();
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
+            if (!stack.isEmpty()) { CompoundTag itemTag = new CompoundTag(); itemTag.putByte("Slot", (byte)i); stack.save(itemTag); inventoryTag.add(itemTag); }
+        }
+        tag.put("ResidentInventory", inventoryTag);
         if (homePos != null) tag.putLong("HomePos", homePos.asLong());
     }
 
@@ -248,7 +366,11 @@ public class CompanionEntity extends AgeableMob {
         currentOrder = tag.contains("CurrentOrder") ? tag.getString("CurrentOrder") : "Самостійне життя";
         playerCommanded = tag.getBoolean("PlayerCommanded");
         partner = tag.hasUUID("Partner") ? tag.getUUID("Partner") : null;
+        followTarget = tag.hasUUID("FollowTarget") ? tag.getUUID("FollowTarget") : null;
         homePos = tag.contains("HomePos") ? BlockPos.of(tag.getLong("HomePos")) : null;
+        for (int i = 0; i < backpack.getContainerSize(); i++) backpack.setItem(i, ItemStack.EMPTY);
+        net.minecraft.nbt.ListTag inventoryTag = tag.getList("ResidentInventory", 10);
+        for (int i = 0; i < inventoryTag.size(); i++) { CompoundTag itemTag = inventoryTag.getCompound(i); int slot = itemTag.getByte("Slot") & 255; if (slot < backpack.getContainerSize()) backpack.setItem(slot, ItemStack.of(itemTag)); }
         if (!residentName.isBlank()) {
             setCustomName(Component.literal(residentName));
             setCustomNameVisible(true);
