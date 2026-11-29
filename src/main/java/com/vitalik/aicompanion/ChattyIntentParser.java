@@ -6,7 +6,7 @@ import java.util.Set;
 
 /** Flexible offline intent recognition for common Ukrainian and English phrases. */
 public final class ChattyIntentParser {
-    public enum Intent { FOLLOW, WAIT, EXPLORE, STATUS, GREETING, UNKNOWN }
+    public enum Intent { FOLLOW, WAIT, EXPLORE, GATHER_WOOD, GATHER_STONE, GATHER_IRON, GATHER_COAL, BUILD, EAT, INVENTORY, STATUS, GREETING, UNKNOWN }
     private static final Set<String> NAMES = Set.of("chatty", "чатті", "чатти", "чатік", "чатик", "чати");
     private static final Set<String> NEGATIONS = Set.of("не", "ніколи", "don't", "dont", "never");
     private ChattyIntentParser() {}
@@ -20,6 +20,17 @@ public final class ChattyIntentParser {
         if (hasAny(words, "йди", "іди", "ходім", "пішли", "пойдем", "супровод", "поверт", "follow", "come", "return", "назад", "сюди", "підход", "підійди")) {
             return isNegated(words, Set.of("йди", "іди", "ходім", "пішли", "пойдем", "супровод", "поверт", "follow", "come", "return", "назад", "сюди", "підход", "підійди")) ? Intent.UNKNOWN : Intent.FOLLOW;
         }
+        if (hasAny(words, "дерев", "деревин", "wood", "logs", "tree")
+                && hasAny(words, "зрубай", "добуд", "назбир", "збери", "gather", "collect", "get", "chop", "bring", "добудь")) return Intent.GATHER_WOOD;
+        if (hasAny(words, "камін", "камень", "stone", "cobble", "deepslate")
+                && hasAny(words, "добуд", "назбир", "збери", "gather", "mine", "collect", "get", "bring")) return Intent.GATHER_STONE;
+        if (hasAny(words, "заліз", "желез", "iron", "руду")
+                && hasAny(words, "добуд", "назбир", "збери", "gather", "mine", "collect", "get", "bring")) return Intent.GATHER_IRON;
+        if (hasAny(words, "вугіл", "coal")
+                && hasAny(words, "добуд", "назбир", "збери", "gather", "mine", "collect", "get", "bring")) return Intent.GATHER_COAL;
+        if (hasAny(words, "постав", "побуд", "будуй", "build", "place", "розмісти")) return Intent.BUILD;
+        if (hasAny(words, "поїж", "перекуси", "підлікуйся", "їж", "eat", "heal")) return Intent.EAT;
+        if (hasAny(words, "інвентар", "рюкзак", "ресурси", "inventory", "backpack", "what", "маєш")) return Intent.INVENTORY;
         if (hasAny(words, "дослід", "розвід", "оглян", "погуля", "explor", "scout", "lookaround")) return Intent.EXPLORE;
         if (hasAny(words, "робиш", "займа", "справи", "думаєш", "status")
                 || hasPhrase(words, "ти", "де") || hasPhrase(words, "ти", "тут")
