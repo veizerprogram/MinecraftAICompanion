@@ -245,6 +245,8 @@ public class CompanionEntity extends AgeableMob {
 
     public String getResidentSummary() {
         return residentName + " | " + profession + " | " + personality
+            + " | Місто: " + (assignedCity.isBlank() ? "не призначене" : assignedCity)
+            + " | Ресурс: " + resourceOrder
             + " | Їжа: " + hunger + "% | Настрій: " + happiness + "% | Завдання: " + currentOrder;
     }
 
@@ -277,8 +279,8 @@ public class CompanionEntity extends AgeableMob {
         switch (order) {
             case 0 -> { followTarget = player.getUUID(); currentOrder = "Йде за гравцем"; getNavigation().moveTo(player, 1.05D); }
             case 1 -> { followTarget = null; currentOrder = "Чекає тут"; getNavigation().stop(); }
-            case 2 -> { followTarget = null; profession = "Лісоруб"; currentOrder = "Добуває деревину"; workTarget = null; getNavigation().stop(); }
-            case 3 -> { followTarget = null; profession = "Шахтар"; currentOrder = "Добуває камінь"; workTarget = null; getNavigation().stop(); }
+            case 2 -> setResourceAssignment(player, "Деревина", "Лісоруб");
+            case 3 -> setResourceAssignment(player, "Камінь", "Шахтар");
             case 4 -> { followTarget = null; profession = "Фермер"; currentOrder = "Працює на фермі"; workTarget = null; getNavigation().stop(); }
             case 5 -> { followTarget = null; profession = "Будівельник"; currentOrder = "Будує хатину"; buildStep = 0; getNavigation().stop(); }
             case 6 -> { followTarget = null; currentOrder = "Самостійне життя"; getNavigation().stop(); }
