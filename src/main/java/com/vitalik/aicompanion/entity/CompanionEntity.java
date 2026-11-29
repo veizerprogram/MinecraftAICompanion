@@ -38,6 +38,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.HashMap;
+import java.util.Map;
 
 public class CompanionEntity extends AgeableMob {
     private static final String[] FIRST_NAMES = {
@@ -64,6 +66,7 @@ public class CompanionEntity extends AgeableMob {
     private BlockPos workTarget;
     private int buildStep;
     private final SimpleContainer backpack = new SimpleContainer(18);
+    private final Map<UUID, Integer> relationships = new HashMap<>();
     private boolean playerCommanded;
     private String currentOrder = "Самостійне життя";
 
@@ -132,6 +135,7 @@ public class CompanionEntity extends AgeableMob {
         }
 
         if (tickCount % 10 == 0) collectNearbyDrops();
+        if (hunger < 75 && tickCount % 400 == 0) eatFromBackpack();
         if (followTarget != null && tickCount % 10 == 0) {
             Player target = level().getPlayerByUUID(followTarget);
             if (target == null || !target.isAlive()) followTarget = null;
@@ -178,12 +182,14 @@ public class CompanionEntity extends AgeableMob {
         if (distanceToSqr(other) > 4.0D) getNavigation().moveTo(other, 0.75D);
         socialNeed = Math.max(0, socialNeed - 5);
         happiness = Math.min(100, happiness + 1);
-        if (partner == null && other.partner == null && !personality.equals("Сором'язливий")
+        int bond = relationships.merge(other.getUUID(), 1, Integer::sum);
+        other.relationships.merge(getUUID(), 1, Integer::sum);
+        if (partner == null && other.partner == null && bond >= 8 && !personality.equals("Сором'язливий")
                 && !other.personality.equals("Сором'язливий")) {
             partner = other.getUUID();
             other.partner = getUUID();
         }
-        if (partner != null && partner.equals(other.getUUID()) && breedingCooldown == 0
+        if (partner != null && partner.equals(other.getUUID()) && bond >= 15 && breedingCooldown == 0
                 && other.breedingCooldown == 0 && getRandom().nextInt(80) == 0) {
             long adults = level().getEntitiesOfClass(CompanionEntity.class, getBoundingBox().inflate(32),
                 resident -> resident.isAlive() && !resident.isBaby()).size();
@@ -318,6 +324,20 @@ public class CompanionEntity extends AgeableMob {
         currentOrder = "Добуває деревину"; profession = "Лісоруб"; workTarget = null;
     }
 
+    private void eatFromBackpack() {
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
+            if (stack.isEmpty() || !stack.isEdible()) continue;
+            net.minecraft.world.food.FoodProperties food = stack.getFoodProperties(this);
+            if (food == null) continue;
+            hunger = Math.min(100, hunger + food.getNutrition() * 10);
+            happiness = Math.min(100, happiness + 3);
+            stack.shrink(1);
+            backpack.setChanged();
+            return;
+        }
+    }
+
     private String getBackpackSummary() {
         StringBuilder result = new StringBuilder();
         for (int i = 0; i < backpack.getContainerSize(); i++) {
@@ -344,6 +364,14 @@ public class CompanionEntity extends AgeableMob {
         tag.putBoolean("PlayerCommanded", playerCommanded);
         if (partner != null) tag.putUUID("Partner", partner);
         if (followTarget != null) tag.putUUID("FollowTarget", followTarget);
+        net.minecraft.nbt.ListTag relationTag = new net.minecraft.nbt.ListTag();
+        for (Map.Entry<UUID, Integer> relation : relationships.entrySet()) {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("Resident", relation.getKey());
+            entry.putInt("Bond", relation.getValue());
+            relationTag.add(entry);
+        }
+        tag.put("Relationships", relationTag);
         net.minecraft.nbt.ListTag inventoryTag = new net.minecraft.nbt.ListTag();
         for (int i = 0; i < backpack.getContainerSize(); i++) {
             ItemStack stack = backpack.getItem(i);
@@ -370,6 +398,12 @@ public class CompanionEntity extends AgeableMob {
         playerCommanded = tag.getBoolean("PlayerCommanded");
         partner = tag.hasUUID("Partner") ? tag.getUUID("Partner") : null;
         followTarget = tag.hasUUID("FollowTarget") ? tag.getUUID("FollowTarget") : null;
+        relationships.clear();
+        net.minecraft.nbt.ListTag relationTag = tag.getList("Relationships", 10);
+        for (int i = 0; i < relationTag.size(); i++) {
+            CompoundTag entry = relationTag.getCompound(i);
+            if (entry.hasUUID("Resident")) relationships.put(entry.getUUID("Resident"), entry.getInt("Bond"));
+        }
         homePos = tag.contains("HomePos") ? BlockPos.of(tag.getLong("HomePos")) : null;
         for (int i = 0; i < backpack.getContainerSize(); i++) backpack.setItem(i, ItemStack.EMPTY);
         net.minecraft.nbt.ListTag inventoryTag = tag.getList("ResidentInventory", 10);
