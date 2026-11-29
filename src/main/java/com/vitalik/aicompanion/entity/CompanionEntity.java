@@ -75,11 +75,6 @@ public class CompanionEntity extends AgeableMob {
         goalSelector.addGoal(9, new RandomLookAroundGoal(this));
     }
 
-    @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-    }
-
     private void randomizeIdentity() {
         residentName = FIRST_NAMES[getRandom().nextInt(FIRST_NAMES.length)];
         profession = JOBS[getRandom().nextInt(JOBS.length)];
@@ -169,7 +164,7 @@ public class CompanionEntity extends AgeableMob {
             long adults = level().getEntitiesOfClass(CompanionEntity.class, getBoundingBox().inflate(32),
                 resident -> resident.isAlive() && !resident.isBaby()).size();
             if (adults < 20) {
-                CompanionEntity baby = getBreedOffspring((ServerLevel) level(), other);
+                CompanionEntity baby = (CompanionEntity) getBreedOffspring((ServerLevel) level(), other);
                 if (baby != null) {
                     baby.setBaby(true);
                     baby.moveTo(getX() + 0.7D, getY(), getZ() + 0.7D, getYRot(), 0);
