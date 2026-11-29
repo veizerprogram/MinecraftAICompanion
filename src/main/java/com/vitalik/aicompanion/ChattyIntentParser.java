@@ -17,7 +17,7 @@ public final class ChattyIntentParser {
         if (hasAny(words, "стій", "стой", "почека", "зачека", "залиш", "охорон", "чекай", "wait", "stay", "guard", "stop", "hold")) {
             return isNegated(words, Set.of("стій", "стой", "почека", "зачека", "залиш", "охорон", "чекай", "wait", "stay", "guard", "stop", "hold")) ? Intent.UNKNOWN : Intent.WAIT;
         }
-        if (hasAny(words, "йди", "іди", "ходім", "пішли", "пойдем", "супровод", "поверт", "follow", "come", "return", "назад", "сюди", "підход", "підійди")) {
+        if (hasAny(words, "йди", "іди", "ходім", "пішли", "пойдем", "супровод", "поверт", "follow", "come", "назад", "сюди", "підход", "підійди")) {
             return isNegated(words, Set.of("йди", "іди", "ходім", "пішли", "пойдем", "супровод", "поверт", "follow", "come", "return", "назад", "сюди", "підход", "підійди")) ? Intent.UNKNOWN : Intent.FOLLOW;
         }
         if (hasAny(words, "дерев", "деревин", "wood", "logs", "tree")
@@ -28,11 +28,14 @@ public final class ChattyIntentParser {
                 && hasAny(words, "добуд", "назбир", "збери", "gather", "mine", "collect", "get", "bring")) return Intent.GATHER_IRON;
         if (hasAny(words, "вугіл", "coal")
                 && hasAny(words, "добуд", "назбир", "збери", "gather", "mine", "collect", "get", "bring")) return Intent.GATHER_COAL;
-        if (hasAny(words, "постав", "побуд", "будуй", "build", "place", "розмісти")) return Intent.BUILD;
-        if (hasAny(words, "поїж", "перекуси", "підлікуйся", "їж", "eat", "heal")) return Intent.EAT;
+        if (hasAny(words, "побуд", "будуй", "build", "розмісти")
+                || hasPhrase(words, "постав", "блок") || hasPhrase(words, "поставити", "блок")
+                || hasPhrase(words, "place", "block")) return Intent.BUILD;
+        if (hasAny(words, "поїж", "перекуси", "підлікуйся", "eat", "heal")) return Intent.EAT;
         if (hasAny(words, "віддай", "поверни", "скинь", "give", "return")
                 && hasAny(words, "ресурс", "предмет", "рюкзак", "інвентар", "items", "resources", "backpack")) return Intent.GIVE;
-        if (hasAny(words, "інвентар", "рюкзак", "ресурси", "inventory", "backpack", "what", "маєш")) return Intent.INVENTORY;
+        if (hasAny(words, "інвентар", "рюкзак", "ресурс", "inventory", "backpack")
+                || hasPhrase(words, "що", "маєш") || hasPhrase(words, "what", "do", "you", "have")) return Intent.INVENTORY;
         if (hasAny(words, "дослід", "розвід", "оглян", "погуля", "explor", "scout", "lookaround")) return Intent.EXPLORE;
         if (hasAny(words, "робиш", "займа", "справи", "думаєш", "status")
                 || hasPhrase(words, "ти", "де") || hasPhrase(words, "ти", "тут")
