@@ -64,6 +64,9 @@ public class CompanionEntity extends AgeableMob {
     private BlockPos homePos;
     private UUID followTarget;
     private BlockPos workTarget;
+    private BlockPos workCenter;
+    private String assignedCity = "";
+    private String resourceOrder = "Деревина";
     private int buildStep;
     private int workProgress;
     private int workRequiredTicks;
@@ -143,7 +146,7 @@ public class CompanionEntity extends AgeableMob {
             if (target == null || !target.isAlive()) followTarget = null;
             else if (distanceToSqr(target) > 9.0D) getNavigation().moveTo(target, 1.05D);
         }
-        if ((currentOrder.equals("Добуває деревину") || currentOrder.equals("Добуває камінь") || currentOrder.equals("Працює на фермі")) && tickCount % 10 == 0) processWorkOrder();
+        if ((currentOrder.startsWith("Добуває:") || currentOrder.equals("Працює на фермі")) && tickCount % 20 == 0) processWorkOrder();
         if (currentOrder.startsWith("Будує") && tickCount % 8 == 0) buildShelterStep();
 
         // Residents occasionally meet, become friends and may start a family.
@@ -237,6 +240,8 @@ public class CompanionEntity extends AgeableMob {
     public void setHomePos(BlockPos value) { homePos = value; }
     public void setOrder(String value) { currentOrder = value; playerCommanded = true; workCooldown = 0; }
     public void clearOrder() { currentOrder = "Самостійне життя"; playerCommanded = false; }
+    public String getAssignedCity() { return assignedCity; }
+    public String getResourceOrder() { return resourceOrder; }
 
     public String getResidentSummary() {
         return residentName + " | " + profession + " | " + personality
@@ -289,8 +294,24 @@ public class CompanionEntity extends AgeableMob {
             case 9 -> { followTarget = null; profession = "Будівельник"; currentOrder = "Будує хатину"; buildStep = 0; getNavigation().stop(); }
             case 10 -> { followTarget = null; profession = "Фермер"; currentOrder = "Працює на фермі"; workTarget = null; getNavigation().stop(); }
             case 11 -> { followTarget = null; profession = "Будівельник"; currentOrder = "Будує склад"; buildStep = 0; getNavigation().stop(); }
+            case 12 -> { workCenter = player.blockPosition(); assignedCity = "Місто " + workCenter.getX() + ", " + workCenter.getZ(); workTarget = null; player.sendSystemMessage(Component.literal("§a" + residentName + " призначений до " + assignedCity + ". Зона: 24 блоки.")); }
+            case 13 -> { workCenter = null; assignedCity = ""; workTarget = null; currentOrder = "Самостійне життя"; }
+            case 14 -> setResourceAssignment(player, "Деревина", "Лісоруб");
+            case 15 -> setResourceAssignment(player, "Камінь", "Шахтар");
+            case 16 -> setResourceAssignment(player, "Вугілля", "Шахтар");
+            case 17 -> setResourceAssignment(player, "Залізо", "Шахтар");
+            case 18 -> setResourceAssignment(player, "Мідь", "Шахтар");
+            case 19 -> setResourceAssignment(player, "Золото", "Шахтар");
+            case 20 -> setResourceAssignment(player, "Редстоун", "Шахтар");
+            case 21 -> setResourceAssignment(player, "Алмази", "Шахтар");
         }
-        if (order >= 0 && order <= 6) player.sendSystemMessage(Component.literal("§a" + residentName + ": §f" + currentOrder));
+        if (order >= 0 && order <= 11) player.sendSystemMessage(Component.literal("§a" + residentName + ": §f" + currentOrder));
+    }
+
+    private void setResourceAssignment(Player player, String resource, String job) {
+        resourceOrder = resource; profession = job; currentOrder = "Добуває: " + resource; followTarget = null; workTarget = null; workProgress = 0; getNavigation().stop();
+        if (workCenter == null) player.sendSystemMessage(Component.literal("§cСпочатку признач жителя до міста у вкладці Місто."));
+        else player.sendSystemMessage(Component.literal("§a" + residentName + " добуватиме " + resource + " у " + assignedCity + "."));
     }
 
     private void processWorkOrder() {
@@ -319,10 +340,10 @@ public class CompanionEntity extends AgeableMob {
         if (state.isAir()) { workTarget = null; workProgress = 0; return; }
 
         ItemStack tool = findWorkTool(state);
-        boolean needsPickaxe = currentOrder.equals("Добуває камінь");
+        boolean needsPickaxe = !resourceOrder.equals("Деревина");
         if (needsPickaxe && tool.isEmpty()) {
             // No pickaxe: don't pretend to mine stone with bare hands.
-            currentOrder = "Потрібна кирка";
+            if (tickCount % 100 == 0) level().getPlayers(p -> p.distanceToSqr(this) < 64).forEach(p -> p.sendSystemMessage(Component.literal("§c" + residentName + " потрібна кирка.")));
             return;
         }
 
@@ -365,10 +386,7 @@ public class CompanionEntity extends AgeableMob {
 
     private boolean isValidWorkTarget(BlockPos pos) {
         BlockState state = level().getBlockState(pos);
-        if (currentOrder.equals("Добуває деревину")) return state.is(BlockTags.LOGS)
-            && pos.getY() <= blockPosition().getY() + 2;
-        if (currentOrder.equals("Добуває камінь")) return isMineableStone(state)
-            && pos.getY() >= blockPosition().getY() - 1 && pos.getY() <= blockPosition().getY() + 1;
+        return isWantedResource(state);
         return currentOrder.equals("Працює на фермі")
             && state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state);
     }
@@ -383,7 +401,7 @@ public class CompanionEntity extends AgeableMob {
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
         for (BlockPos candidate : List.of(target.north(), target.south(), target.east(), target.west())) {
-            BlockPos feet = new BlockPos(candidate.getX(), blockPosition().getY(), candidate.getZ());
+            BlockPos feet = new BlockPos(candidate.getX(), target.getY(), candidate.getZ());
             if (!level().getBlockState(feet).isAir() || !level().getBlockState(feet.above()).isAir()) continue;
             if (!level().getBlockState(feet.below()).isSolid()) continue;
             double d = feet.distToCenterSqr(position());
@@ -397,8 +415,8 @@ public class CompanionEntity extends AgeableMob {
             ItemStack stack = backpack.getItem(i);
             if (stack.isEmpty() || !stack.isDamageableItem()) continue;
             String name = stack.getDescriptionId();
-            if (currentOrder.equals("Добуває деревину") && name.contains("axe")) return stack;
-            if (currentOrder.equals("Добуває камінь") && name.contains("pickaxe")) return stack;
+            if (resourceOrder.equals("Деревина") && name.contains("_axe")) return stack;
+            if (!resourceOrder.equals("Деревина") && name.contains("_pickaxe")) return stack;
         }
         return ItemStack.EMPTY;
     }
@@ -409,24 +427,27 @@ public class CompanionEntity extends AgeableMob {
         return -1;
     }
 
+    private boolean isWantedResource(BlockState state) {
+        return switch (resourceOrder) {
+            case "Деревина" -> state.is(BlockTags.LOGS);
+            case "Камінь" -> isMineableStone(state);
+            case "Вугілля" -> state.is(Blocks.COAL_ORE) || state.is(Blocks.DEEPSLATE_COAL_ORE);
+            case "Залізо" -> state.is(Blocks.IRON_ORE) || state.is(Blocks.DEEPSLATE_IRON_ORE);
+            case "Мідь" -> state.is(Blocks.COPPER_ORE) || state.is(Blocks.DEEPSLATE_COPPER_ORE);
+            case "Золото" -> state.is(Blocks.GOLD_ORE) || state.is(Blocks.DEEPSLATE_GOLD_ORE);
+            case "Редстоун" -> state.is(Blocks.REDSTONE_ORE) || state.is(Blocks.DEEPSLATE_REDSTONE_ORE);
+            case "Алмази" -> state.is(Blocks.DIAMOND_ORE) || state.is(Blocks.DEEPSLATE_DIAMOND_ORE);
+            default -> false;
+        };
+    }
+
     private BlockPos findWorkTarget() {
-        BlockPos origin = blockPosition(), best = null;
-        double bestDistance = Double.MAX_VALUE;
-        int minY = currentOrder.equals("Добуває деревину") ? -1 : -1;
-        int maxY = currentOrder.equals("Добуває деревину") ? 2 : 1;
-        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-10,minY,-10), origin.offset(10,maxY,10))) {
+        if (workCenter == null) return null;
+        BlockPos best = null; double bestDistance = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(workCenter.offset(-24,-16,-24), workCenter.offset(24,16,24))) {
             BlockState state = level().getBlockState(pos);
-            boolean wanted;
-            if (currentOrder.equals("Добуває деревину")) {
-                wanted = state.is(BlockTags.LOGS) && pos.getY() <= origin.getY() + 2;
-                // Prefer the lowest log in a trunk so the resident chops from the ground up.
-                if (wanted && level().getBlockState(pos.below()).is(BlockTags.LOGS)) wanted = false;
-            } else if (currentOrder.equals("Добуває камінь")) {
-                wanted = isMineableStone(state) && !state.hasBlockEntity();
-            } else {
-                wanted = state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state);
-            }
-            if (!wanted || findStandingPosition(pos) == null) continue;
+            if (!isWantedResource(state) || state.hasBlockEntity()) continue;
+            if (findStandingPosition(pos) == null) continue;
             double distance = pos.distToCenterSqr(position());
             if (distance < bestDistance) { bestDistance = distance; best = pos.immutable(); }
         }
@@ -514,6 +535,9 @@ public class CompanionEntity extends AgeableMob {
         tag.putInt("BreedingCooldown", breedingCooldown);
         tag.putString("CurrentOrder", currentOrder);
         tag.putBoolean("PlayerCommanded", playerCommanded);
+        tag.putString("AssignedCity", assignedCity);
+        tag.putString("ResourceOrder", resourceOrder);
+        if (workCenter != null) tag.putLong("WorkCenter", workCenter.asLong());
         if (partner != null) tag.putUUID("Partner", partner);
         if (followTarget != null) tag.putUUID("FollowTarget", followTarget);
         net.minecraft.nbt.ListTag relationTag = new net.minecraft.nbt.ListTag();
@@ -548,6 +572,9 @@ public class CompanionEntity extends AgeableMob {
         breedingCooldown = tag.getInt("BreedingCooldown");
         currentOrder = tag.contains("CurrentOrder") ? tag.getString("CurrentOrder") : "Самостійне життя";
         playerCommanded = tag.getBoolean("PlayerCommanded");
+        assignedCity = tag.getString("AssignedCity");
+        resourceOrder = tag.contains("ResourceOrder") ? tag.getString("ResourceOrder") : "Деревина";
+        workCenter = tag.contains("WorkCenter") ? BlockPos.of(tag.getLong("WorkCenter")) : null;
         partner = tag.hasUUID("Partner") ? tag.getUUID("Partner") : null;
         followTarget = tag.hasUUID("FollowTarget") ? tag.getUUID("FollowTarget") : null;
         relationships.clear();
