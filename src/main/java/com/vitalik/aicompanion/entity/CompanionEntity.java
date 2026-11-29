@@ -286,6 +286,9 @@ public class CompanionEntity extends AgeableMob {
                 }
             }
             case 8 -> player.sendSystemMessage(Component.literal("§6" + getResidentSummary() + "\nРюкзак: " + getBackpackSummary()));
+            case 9 -> { followTarget = null; profession = "Будівельник"; currentOrder = "Будує хатину"; buildStep = 0; getNavigation().stop(); }
+            case 10 -> { followTarget = null; profession = "Фермер"; currentOrder = "Працює на фермі"; workTarget = null; getNavigation().stop(); }
+            case 11 -> { followTarget = null; profession = "Будівельник"; currentOrder = "Будує склад"; buildStep = 0; getNavigation().stop(); }
         }
         if (order >= 0 && order <= 6) player.sendSystemMessage(Component.literal("§a" + residentName + ": §f" + currentOrder));
     }
