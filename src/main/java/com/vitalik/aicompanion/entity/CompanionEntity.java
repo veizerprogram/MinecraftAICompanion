@@ -124,9 +124,15 @@ public class CompanionEntity extends PathfinderMob {
             rememberEvent("Ми познайомилися та стали напарниками.");
             player.sendSystemMessage(Component.literal("Chatty: Привіт! Відтепер ми команда."));
         } else if (isOwnedBy(player)) {
-            player.sendSystemMessage(Component.literal(staying
-                    ? "Chatty: Я поки охороняю це місце."
-                    : "Chatty: Я поруч. Можемо вирушати!"));
+            int moved = acceptItemFromOwner(player, hand);
+            if (moved > 0) {
+                player.sendSystemMessage(Component.literal("Chatty: Дякую! Поклав " + moved
+                        + " предмет(ів) у свій рюкзак. Тепер у мене: " + getBackpackSummary()));
+            } else {
+                player.sendSystemMessage(Component.literal(staying
+                        ? "Chatty: Я поки охороняю це місце. Мій рюкзак: " + getBackpackSummary()
+                        : "Chatty: Я поруч. Мій рюкзак: " + getBackpackSummary()));
+            }
         } else {
             player.sendSystemMessage(Component.literal("Chatty: Я вже маю напарника."));
         }
@@ -292,6 +298,41 @@ public class CompanionEntity extends PathfinderMob {
         getNavigation().stop();
         getNavigation().moveTo(target.getX() + 0.5D, target.getY(), target.getZ() + 0.5D, 1.0D);
         return true;
+    }
+
+
+    public int acceptItemFromOwner(Player owner, InteractionHand hand) {
+        if (owner == null || !isOwnedBy(owner)) return 0;
+        ItemStack held = owner.getItemInHand(hand);
+        if (held.isEmpty()) return 0;
+        int before = held.getCount();
+        ItemStack remainder = backpack.addItem(held.copy());
+        int moved = before - remainder.getCount();
+        if (moved > 0) {
+            held.shrink(moved);
+            owner.setItemInHand(hand, held);
+            backpack.setChanged();
+        }
+        return moved;
+    }
+
+    public int returnBackpackToOwner(Player owner) {
+        if (owner == null || !isOwnedBy(owner)) return 0;
+        int returned = 0;
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
+            if (stack.isEmpty()) continue;
+            ItemStack offered = stack.copy();
+            int before = offered.getCount();
+            owner.getInventory().add(offered);
+            int moved = before - offered.getCount();
+            if (moved > 0) {
+                backpack.setItem(i, offered);
+                returned += moved;
+            }
+        }
+        backpack.setChanged();
+        return returned;
     }
 
     public boolean placeBlockNearOwner(Player owner) {
