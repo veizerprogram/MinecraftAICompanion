@@ -169,8 +169,16 @@ public class CompanionEntity extends AgeableMob {
             String[] options = {"Будівельник", "Лісоруб", "Фермер", "Шахтар"};
             profession = options[getRandom().nextInt(options.length)];
         }
-        Vec3 target = DefaultRandomPos.getPos(this, 12, 5);
-        if (target != null) getNavigation().moveTo(target.x, target.y, target.z, 0.8D);
+        switch (profession) {
+            case "Лісоруб" -> { currentOrder = "Добуває деревину"; workTarget = null; }
+            case "Фермер" -> { currentOrder = "Працює на фермі"; workTarget = null; }
+            case "Шахтар" -> { currentOrder = "Добуває камінь"; workTarget = null; }
+            case "Будівельник" -> { currentOrder = "Будує хатину"; buildStep = 0; }
+            default -> {
+                Vec3 target = DefaultRandomPos.getPos(this, 12, 5);
+                if (target != null) getNavigation().moveTo(target.x, target.y, target.z, 0.8D);
+            }
+        }
         workCooldown = 20;
     }
 
