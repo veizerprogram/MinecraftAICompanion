@@ -4,10 +4,10 @@ license="MIT"
 
 [[mods]]
 modId="ai_companion"
-version="0.2.0"
-displayName="AI Companion"
+version="0.3.0"
+displayName="Little Civilization"
 authors="Vitalik"
-description='''An AI Minecraft companion with memory, inventory, resource gathering and building actions.'''
+description='''Offline living NPC civilization with resident names, personalities, daily routines, social behavior and families.'''
 
 [[dependencies.ai_companion]]
 modId="forge"
