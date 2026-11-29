@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'com.vitalik'
-version = '0.1.0'
+version = '0.2.0'
 archivesBaseName = 'ai_companion'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -31,7 +31,7 @@ minecraft {
 repositories {}
 
 dependencies {
-    minecraft 'net.minecraftforge:forge:1.20.1-47.2.0'
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.9'
 }
 
 tasks.withType(JavaCompile).configureEach {
