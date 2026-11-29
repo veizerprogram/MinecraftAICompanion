@@ -6,7 +6,8 @@ import com.vitalik.aicompanion.registry.ModEntities;
 import com.vitalik.aicompanion.entity.CompanionEntity;
 import com.vitalik.aicompanion.menu.ResidentMenu;
 import com.vitalik.aicompanion.registry.ModMenus;
-import net.minecraftforge.client.event.RegisterMenuScreensEvent;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.minecraft.client.gui.screens.MenuScreens;
 
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -27,8 +28,8 @@ import net.minecraftforge.fml.common.Mod;
 public class ClientEvents {
 
     @SubscribeEvent
-    public static void registerScreens(RegisterMenuScreensEvent event) {
-        event.register(ModMenus.RESIDENT.get(), ResidentScreen::new);
+    public static void registerScreens(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> MenuScreens.register(ModMenus.RESIDENT.get(), ResidentScreen::new));
     }
 
     @SubscribeEvent
