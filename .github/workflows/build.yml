@@ -1,10 +1,10 @@
 
-name: Build Minecraft AI Companion
+name: Build Little Civilization
 
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "chatty-autonomy-v2" ]
+    branches: [ "main", "chatty-autonomy-v2", "little-civilization" ]
 
 permissions:
   contents: read
