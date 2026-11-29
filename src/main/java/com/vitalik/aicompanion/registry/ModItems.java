@@ -10,6 +10,6 @@ import net.minecraftforge.registries.RegistryObject;
 public final class ModItems {
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, AICompanionMod.MODID);
     public static final RegistryObject<Item> RESIDENT_SPAWN_EGG = ITEMS.register("resident_spawn_egg",
-        () -> new SpawnEggItem(ModEntities.COMPANION, 0xB98B62, 0x354B60, new Item.Properties()));
+        () -> new SpawnEggItem(ModEntities.COMPANION.get(), 0xB98B62, 0x354B60, new Item.Properties()));
     private ModItems() {}
 }
