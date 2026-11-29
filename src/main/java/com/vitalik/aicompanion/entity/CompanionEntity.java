@@ -80,15 +80,6 @@ public class CompanionEntity extends AgeableMob {
         super.defineSynchedData();
     }
 
-    @Override
-    public void finalizeSpawn(ServerLevel level, net.minecraft.world.DifficultyInstance difficulty,
-                               net.minecraft.world.entity.MobSpawnType reason,
-                               net.minecraft.world.entity.SpawnGroupData data,
-                               CompoundTag tag) {
-        super.finalizeSpawn(level, difficulty, reason, data, tag);
-        if (residentName.isBlank()) randomizeIdentity();
-    }
-
     private void randomizeIdentity() {
         residentName = FIRST_NAMES[getRandom().nextInt(FIRST_NAMES.length)];
         profession = JOBS[getRandom().nextInt(JOBS.length)];
@@ -273,7 +264,7 @@ public class CompanionEntity extends AgeableMob {
         private final CompanionEntity resident;
         SocialGoal(CompanionEntity resident) { this.resident = resident; setFlags(EnumSet.of(Flag.MOVE)); }
         @Override public boolean canUse() {
-            return !resident.level().isDay() == false && resident.socialNeed > 60 && !resident.isBaby()
+            return resident.level().isDay() && resident.socialNeed > 60 && !resident.isBaby()
                 && resident.getPose() != Pose.SLEEPING;
         }
         @Override public boolean canContinueToUse() { return canUse() && resident.getNavigation().isInProgress(); }
