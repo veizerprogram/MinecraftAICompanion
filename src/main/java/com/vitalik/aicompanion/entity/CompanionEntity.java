@@ -193,8 +193,7 @@ public class CompanionEntity extends AgeableMob {
 
     @Override
     public AgeableMob getBreedOffspring(ServerLevel level, AgeableMob mate) {
-        CompanionEntity child = new CompanionEntity(net.minecraft.world.entity.EntityType.VILLAGER == null
-                ? null : com.vitalik.aicompanion.registry.ModEntities.COMPANION.get(), level);
+        CompanionEntity child = new CompanionEntity(com.vitalik.aicompanion.registry.ModEntities.COMPANION.get(), level);
         child.randomizeIdentity();
         child.setBaby(true);
         return child;
