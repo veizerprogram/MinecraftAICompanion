@@ -244,6 +244,19 @@ public class CompanionEntity extends AgeableMob {
     @Override
     public net.minecraft.world.InteractionResult mobInteract(Player player, net.minecraft.world.InteractionHand hand) {
         if (level().isClientSide) return net.minecraft.world.InteractionResult.SUCCESS;
+        if (player.isShiftKeyDown()) {
+            ItemStack held = player.getItemInHand(hand);
+            if (!held.isEmpty()) {
+                int before = held.getCount();
+                ItemStack remainder = backpack.addItem(held.copy());
+                int moved = before - remainder.getCount();
+                held.shrink(moved);
+                player.setItemInHand(hand, held);
+                player.sendSystemMessage(Component.literal(residentName + ": Поклав у рюкзак " + moved
+                    + " предмет(ів). Зараз у мене: " + getBackpackSummary()));
+            } else player.sendSystemMessage(Component.literal(residentName + ": " + getBackpackSummary()));
+            return net.minecraft.world.InteractionResult.CONSUME;
+        }
         if (player instanceof ServerPlayer serverPlayer) {
             NetworkHooks.openScreen(serverPlayer,
                 new SimpleMenuProvider((id, inventory, viewer) -> new ResidentMenu(id, inventory, this),
@@ -264,9 +277,11 @@ public class CompanionEntity extends AgeableMob {
             case 6 -> { followTarget = null; currentOrder = "Самостійне життя"; getNavigation().stop(); }
             case 7 -> {
                 player.sendSystemMessage(Component.literal("§6Жителі поруч:"));
-                List<CompanionEntity> residents = level().getEntitiesOfClass(CompanionEntity.class,
-                    new AABB(player.blockPosition()).inflate(128), CompanionEntity::isAlive);
-                for (CompanionEntity resident : residents) player.sendSystemMessage(Component.literal("• " + resident.getResidentSummary()));
+                for (var loaded : ((ServerLevel) level()).getAllEntities()) {
+                    if (loaded instanceof CompanionEntity resident && resident.isAlive()) {
+                        player.sendSystemMessage(Component.literal("• " + resident.getResidentSummary()));
+                    }
+                }
             }
             case 8 -> player.sendSystemMessage(Component.literal("§6" + getResidentSummary() + "\nРюкзак: " + getBackpackSummary()));
         }
