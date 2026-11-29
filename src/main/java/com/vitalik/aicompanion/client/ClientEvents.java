@@ -34,10 +34,6 @@ public class ClientEvents {
     private static class CompanionRenderer
             extends MobRenderer<CompanionEntity, HumanoidModel<CompanionEntity>> {
 
-        private static final ResourceLocation TEXTURE =
-                new ResourceLocation(AICompanionMod.MODID,
-                        "textures/entity/chatty.png");
-
         public CompanionRenderer(EntityRendererProvider.Context context) {
             super(
                     context,
@@ -48,7 +44,8 @@ public class ClientEvents {
 
         @Override
         public ResourceLocation getTextureLocation(CompanionEntity entity) {
-            return TEXTURE;
+            return new ResourceLocation(AICompanionMod.MODID,
+                    "textures/entity/resident_" + entity.getSkinVariant() + ".png");
         }
     }
 }
