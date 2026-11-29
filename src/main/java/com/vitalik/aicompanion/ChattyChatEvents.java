@@ -34,7 +34,7 @@ public class ChattyChatEvents {
                     && !ChattyIntentParser.addressesChatty(original)) {
                 intent = ChattyIntentParser.Intent.UNKNOWN;
             }
-            String reply = executeLocalIntent(companion, intent);
+            String reply = executeLocalIntent(companion, player, intent);
             if (reply != null) {
                 companion.rememberAssistantMessage(reply);
                 player.sendSystemMessage(Component.literal("Chatty: " + reply));
@@ -57,7 +57,8 @@ public class ChattyChatEvents {
         }
     }
 
-    private static String executeLocalIntent(CompanionEntity companion, ChattyIntentParser.Intent intent) {
+    private static String executeLocalIntent(CompanionEntity companion, ServerPlayer player,
+                                             ChattyIntentParser.Intent intent) {
         return switch (intent) {
             case WAIT -> {
                 companion.setStaying(true);
@@ -70,6 +71,25 @@ public class ChattyChatEvents {
             case EXPLORE -> companion.exploreNearby()
                     ? "Гаразд, трохи розвідаю місцевість."
                     : "Не можу зараз знайти безпечний шлях для розвідки.";
+            case GATHER_WOOD -> companion.startGathering("wood")
+                    ? "Знайду найближчі колоди й принесу деревину."
+                    : "Поруч не бачу деревини, яку можу добути.";
+            case GATHER_STONE -> companion.startGathering("stone")
+                    ? "Пошукаю камінь. Для видобування потрібна кирка в моєму рюкзаку."
+                    : "Поруч не бачу каменю для видобування.";
+            case GATHER_IRON -> companion.startGathering("iron")
+                    ? "Пошукаю залізну руду. Мені знадобиться відповідна кирка."
+                    : "Поруч не бачу залізної руди.";
+            case GATHER_COAL -> companion.startGathering("coal")
+                    ? "Пошукаю вугільну руду. Мені знадобиться відповідна кирка."
+                    : "Поруч не бачу вугільної руди.";
+            case BUILD -> companion.placeBlockNearOwner(player)
+                    ? "Поставив блок із власного рюкзака."
+                    : "Не можу поставити блок тут: потрібен вільний простір і звичайний будівельний блок у моєму рюкзаку.";
+            case EAT -> companion.useFoodFromBackpack()
+                    ? "Перекусив і трохи відновив здоров'я."
+                    : "У мене немає їжі або зараз не потрібно відновлювати здоров'я.";
+            case INVENTORY -> "У моєму рюкзаку: " + companion.getBackpackSummary() + ".";
             case STATUS -> companion.isStaying()
                     ? "Зараз чекаю тут і стежу за місцевістю."
                     : "Я поруч і спостерігаю за тим, що відбувається.";
