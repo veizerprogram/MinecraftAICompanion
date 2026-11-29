@@ -48,3 +48,12 @@
 7. Відкрий успішний запуск і завантаж Artifact `ai-companion-forge-1.20.1`. Усередині буде JAR для папки `mods`.
 
 Якщо GitHub не показує workflow, перевір, що `.github/workflows/build.yml` справді завантажився. Якщо збірка впаде, надішли скриншот червоного повідомлення з Actions.
+
+
+## Chatty 0.2.0 resource actions
+
+Chatty now has an 18-slot persistent backpack, automatically collects nearby item drops, and can gather up to eight nearby logs, stone, iron ore, or coal ore per task. Stone and ores require a suitable pickaxe transferred into the backpack by right-clicking Chatty while holding the item. The owner can transfer gathered items back with the chat command "give resources". Chatty can place one ordinary full block from its backpack behind the owner and consume food from its backpack to heal.
+
+Resource commands are available locally without an AI API. Free-form conversation and autonomous AI planning require a configured OpenAI-compatible Chat Completions endpoint. Ordinary owner chat is only sent for silent analysis when the explicit `analyzeOwnerChat` option is enabled. Remote endpoints must use HTTPS; HTTP is accepted only for localhost/loopback development.
+
+Complex building, crafting, farming, furnace operation, and general-purpose mining are not implemented yet. Resource gathering is intentionally limited to logs, stone, iron ore, and coal ore.
