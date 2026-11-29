@@ -30,9 +30,16 @@ jobs:
       - name: Build mod
         run: gradle build --no-daemon
 
-      - name: Upload JAR
+      - name: Generate SHA-256 checksum
+        run: |
+          cd build/libs
+          sha256sum *.jar > SHA256SUMS.txt
+
+      - name: Upload JAR and checksum
         uses: actions/upload-artifact@v4
         with:
           name: ai-companion-forge-1.20.1
-          path: build/libs/*.jar
+          path: |
+            build/libs/*.jar
+            build/libs/SHA256SUMS.txt
           if-no-files-found: error
