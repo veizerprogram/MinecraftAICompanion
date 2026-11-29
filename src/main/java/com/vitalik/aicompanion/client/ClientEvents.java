@@ -14,6 +14,7 @@ import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.resources.ResourceLocation;
+import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
@@ -49,6 +50,12 @@ public class ClientEvents {
                     new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER)),
                     0.5F
             );
+        }
+
+        @Override
+        protected void scale(CompanionEntity entity, PoseStack poseStack, float partialTick) {
+            // Slightly taller residents are easier to distinguish from ordinary villagers.
+            poseStack.scale(1.08F, 1.08F, 1.08F);
         }
 
         @Override
